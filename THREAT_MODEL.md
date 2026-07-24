@@ -126,7 +126,14 @@ The guarantees below hold only while these do:
   after its build-time `useradd`, and both the base and project stages sweep any remaining bit, so a
   re-added package (`SLUICE_EXTRA_PKGS="shadow"`) or a pin replay cannot reintroduce one. uid 1000 has
   no setuid-root primitive *even independent of* `no-new-privileges` - which is also set, blocking any
-  setuid path to root as a second layer. The container
+  setuid path to root as a second layer.
+  Note what this does and does not say about **adding a user**. It is not that the image lacks the tools:
+  busybox ships `adduser` and it is on `PATH` (and `SLUICE_EXTRA_PKGS="shadow"` puts `useradd` back
+  alongside it). The guarantee is that they are **inert** - both must write root-owned `/etc/passwd`,
+  uid 1000 cannot, and with every setuid bit stripped there is no binary to borrow root from. The gates
+  assert this behaviorally rather than by a file census: `adduser` is *invoked* as uid 1000 and must
+  refuse, with a root-side control in the same image proving the binary itself works (so the refusal
+  cannot pass for a broken tool). The container
   drops ALL capabilities and adds back only what the root entrypoint needs at boot (chown the mount,
   drop squid to its uid, run the firewall, bind DNS, reload squid). So even a compromised in-box
   process has no route to the capabilities or to root. `--pids-limit` (`SLUICE_PIDS_LIMIT`) and optional `--memory` (`SLUICE_MEMORY`) keep a runaway

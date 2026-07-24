@@ -182,7 +182,10 @@ weaknesses** in [`THREAT_MODEL.md`](THREAT_MODEL.md):
   IPv6 and direct-IP are blocked; the firewall self-tests at boot and fails closed.
 - **Non-root, capability-stripped**: sessions run uid 1000; the container drops ALL
   capabilities and the root entrypoint keeps only what boot needs, with
-  `no-new-privileges` and pids/memory caps.
+  `no-new-privileges` and pids/memory caps. The image ships **no setuid/setgid binary**, so
+  the user-management tools that *are* present (busybox `adduser`) are inert - they must
+  write root-owned `/etc/passwd` and there is nothing to borrow root from. The suite invokes
+  `adduser` as uid 1000 and asserts it refuses.
 - **Filesystem isolation**: only the project dir is mounted (plus its git common dir for
   worktrees); `SLUICE_MASK` shadows in-repo secrets from the box.
 - **Published ports bind 127.0.0.1** - reachable from your machine only.
