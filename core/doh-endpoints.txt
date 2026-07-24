@@ -2,7 +2,12 @@
 # your allowlist: a host-granular SNI allowlist can be tunnelled - an agent resolves attacker
 # domains (or wraps exfil) as DoH to an *allowed* resolver, bypassing the filter. Opt back in with
 # SLUICE_ALLOW_DOH=1 (the entrypoint then clears this list). dstdomain syntax: a leading dot also
-# matches subdomains. Curated, not exhaustive - add your own via the same file if needed.
+# matches subdomains.
+#
+# Refresh policy: hand-curated, updated when a provider is noticed - there is no automated feed, and
+# this file is NOT exhaustive. That is bounded, not open-ended: an entry only ever matters for a host
+# you allowlisted, since anything else is already unreachable under default-DROP. The one gap is
+# allowlisting a DoH provider missing from this list, so add it here when you allowlist one.
 .cloudflare-dns.com
 one.one.one.one
 .dns.google
