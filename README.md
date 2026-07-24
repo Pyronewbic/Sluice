@@ -28,6 +28,10 @@ detect the stack, scaffold the config, and build + run it sandboxed.
 network call sluice itself makes is an opt-out check to GitHub for a newer release
 (`SLUICE_NO_UPDATE_CHECK=1` to disable).
 
+> **Evaluating it?** Read [`THREAT_MODEL.md`](THREAT_MODEL.md) before the rest of this page. It
+> opens with what sluice deliberately does *not* do, and it is specific about where the guarantees
+> stop - kernel escape, laundering through a host you allowed, patient sub-cap exfil.
+
 ## Install
 
 ```bash
@@ -180,6 +184,15 @@ weaknesses** in [`THREAT_MODEL.md`](THREAT_MODEL.md):
 - **Default-DROP egress, hostname-filtered**: all HTTP/HTTPS goes through an in-box proxy
   that allows by Host/TLS-SNI (spliced, never decrypted); DNS is scoped to the allowlist;
   IPv6 and direct-IP are blocked; the firewall self-tests at boot and fails closed.
+- **DoH/DoT resolvers are refused even when you allowlist them**: a host-granular SNI
+  allowlist is tunnellable - point an agent at a DNS-over-HTTPS resolver you already trust
+  and exfil rides out as DNS inside HTTPS, invisible to the filter. sluice denies the
+  known resolver endpoints in [`core/doh-endpoints.txt`](core/doh-endpoints.txt) regardless
+  of the allowlist (`SLUICE_ALLOW_DOH=1` opts back in). That list is **hand-curated, not
+  exhaustive or auto-refreshed**. Staleness is bounded rather than open-ended: the list only
+  has any effect on hosts you allowlisted, because everything else is already unreachable
+  under default-DROP. So the residual gap is exactly one case - you allowlist a DoH provider
+  that is not yet in the file. Add it there when you do.
 - **Non-root, capability-stripped**: sessions run uid 1000; the container drops ALL
   capabilities and the root entrypoint keeps only what boot needs, with
   `no-new-privileges` and pids/memory caps. The image ships **no setuid/setgid binary**, so
