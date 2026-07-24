@@ -40,7 +40,7 @@ _sluice() {
     lock)    COMPREPLY=( $(compgen -W "--check --diff --enforce --sbom --scan --pin --json --fail-on --format --help" -- "$cur") ) ;;
     ls)      COMPREPLY=( $(compgen -W "--running --orphans --stack --egress --json --help" -- "$cur") ) ;;
     prune)   COMPREPLY=( $(compgen -W "--orphans --help" -- "$cur") ) ;;
-    egress)  COMPREPLY=( $(compgen -W "--json --export --verify --all --help" -- "$cur") ) ;;
+    egress)  COMPREPLY=( $(compgen -W "--json --export --verify --head --all --help" -- "$cur") ) ;;
     doctor|version) COMPREPLY=( $(compgen -W "--json --help" -- "$cur") ) ;;
     init)    COMPREPLY=( $(compgen -W "--force --update --help" -- "$cur") ) ;;
     agent)
