@@ -161,9 +161,9 @@ cmd_egress_export() {
   cat "$log"
 }
 
-# Walk ONE egress-log.jsonl hash chain. Sets _VCF_RECORDS / _VCF_BROKEN / _VCF_REASON / _VCF_HEAD and
-# returns 0 if intact, 1 on the first break (self-hash / prev-link) or an unreadable file. _VCF_HEAD is
-# only meaningful on a 0 return - the last record's `self` (genesis when the chain is empty). Byte-identical chain
+# Walk ONE egress-log.jsonl hash chain. Sets _VCF_RECORDS / _VCF_BROKEN / _VCF_REASON and returns 0 if
+# intact, 1 on the first break (self-hash / prev-link) or an unreadable file. _VCF_HEAD (the last
+# record's `self`) is set only on a 0 return. Byte-identical chain
 # semantics to the old inline loop - the `|| [ -n "$line" ]` unterminated-tail catch and the blank-line
 # continue are both pinned by test/verify-receipt-unit.bats (which must pass unmodified). Shared by the
 # single-box `egress --verify` and the fleet `egress --verify --all`; M3's rotation adds a `rotation-link`
@@ -238,13 +238,8 @@ cmd_egress_verify() {
   return 1
 }
 
-# `sluice egress --head [--json]`: print the chain head - the last record's `self` - so it can be pinned
-# somewhere the producing host can't reach (a commit, a CI artifact, your SIEM). That external pin is what
-# upgrades tamper-EVIDENT to non-repudiation: --verify alone passes on a chain rebuilt wholesale by a host
-# with write access, but it cannot reproduce a head you already published.
-# Fails CLOSED: the chain is walked first and a broken one prints NO head, because pinning the head of a
-# chain that does not verify would launder a tampered log into a trusted-looking pin. Head goes to stdout
-# alone (`> head.txt` is the intended use); commentary to stderr.
+# `sluice egress --head [--json]`: the chain head, to pin where the producing host can't reach it.
+# Fails closed - a chain that doesn't verify emits no head, else a rebuilt log launders into a trusted pin.
 cmd_egress_head() {
   local json=0
   case "${1:-}" in
@@ -254,8 +249,7 @@ cmd_egress_head() {
   esac
   local log="${XDG_STATE_HOME:-$HOME/.local/state}/sluice/$slug/egress-log.jsonl"
   local genesis="0000000000000000000000000000000000000000000000000000000000000000"
-  # No log = an empty chain, whose head IS genesis: a real, pinnable value (it later proves the chain
-  # started where you saw it start), so this is exit 0, not an error - matching --verify's empty case.
+  # An empty chain's head IS genesis - pinnable, so exit 0 (matching --verify's empty case).
   if [ ! -f "$log" ]; then
     if [ "$json" = 1 ]; then printf '{"schema":"sluice.egress-head/v1","head":"%s","records":0,"verified":true,"reason":null}\n' "$genesis"
     else printf '%s\n' "$genesis"; echo "[sluice] egress chain head: empty chain (genesis), no log yet at $(_tilde "$log")" >&2; fi

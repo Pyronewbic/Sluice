@@ -67,6 +67,16 @@ commandTests:
     command: sh
     args: ["-c", "command -v useradd || true"]
     excludedOutput: ["useradd"]
+  # busybox ships `adduser`, so the guarantee is inertness for uid 1000, not absence - invoke it and watch
+  # it refuse. `id -un` printing sluice keeps a broken su from mimicking the refusal; the root-side control
+  # lives in verify-security-setuid-strip.bats. No shell vars: cst env-substitutes the config.
+  - name: "adduser is present but inert for the session uid"
+    command: sh
+    args:
+      - -c
+      - 'su -s /bin/sh sluice -c "id -un; adduser -D -H attacker" && echo ADDUSER_SUCCEEDED || echo ADDUSER_REFUSED; id attacker >/dev/null 2>&1 && echo USER_CREATED || echo NO_USER'
+    expectedOutput: ["sluice", "ADDUSER_REFUSED", "NO_USER"]
+    excludedOutput: ["ADDUSER_SUCCEEDED", "USER_CREATED"]
   # POSITIVE CONTROL for the shadow removal: the in-box inventory path (lock/sbom) runs
   # `su -s /bin/sh sluice`, which resolves to busybox su, not shadow - prove it still drops privileges.
   - name: "busybox su still drops to the sluice user (inventory path dependency)"
