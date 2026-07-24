@@ -1,9 +1,6 @@
 #!/usr/bin/env bats
-# `sluice egress --head` (unit; no engine). The head is what a user pins OUTSIDE the box to upgrade
-# tamper-evidence to non-repudiation, so the load-bearing property is not "prints a hash" - it is that
-# it prints NO hash when the chain does not verify. A head emitted from a rebuilt chain would launder a
-# tampered log into a trusted-looking pin, which is precisely the attack `--verify` alone cannot catch.
-# Chain plumbing itself is covered by verify-receipt-unit.bats; this suite owns the head contract.
+# `sluice egress --head` (unit; no engine). The load-bearing property is not "prints a hash" but that it
+# prints NO hash when the chain does not verify. Chain plumbing itself: verify-receipt-unit.bats.
 load test_helper/common
 
 setup() {
@@ -21,10 +18,9 @@ GENESIS="0000000000000000000000000000000000000000000000000000000000000000"
 _rec() { local TAB; TAB="$(printf '\t')"; _persist_receipt "$(printf 'reached%s%s%s1%s100' "$TAB" "$1" "$TAB" "$TAB")" ok; }
 # the chain head as the ON-DISK log states it, derived independently of the code under test
 _last_self() { sed -n 's/.*,"self":"\([0-9a-f]*\)"}$/\1/p' "$LOG" | tail -1; }
-# Stream splitters. bats' bare `run` FOLDS stderr into $output, which would make "stdout carries the
-# head alone" untestable - and would let the stderr commentary satisfy an assertion meant for the head.
-_head_out() { cmd_egress_head "$@" 2>/dev/null; }          # stdout only (what a `> head.txt` captures)
-_head_err() { cmd_egress_head "$@" 2>&1 >/dev/null; }      # stderr only (order matters: dup, then redirect)
+# bats' bare `run` folds stderr into $output, which would let commentary satisfy a head assertion.
+_head_out() { cmd_egress_head "$@" 2>/dev/null; }
+_head_err() { cmd_egress_head "$@" 2>&1 >/dev/null; }      # order matters: dup, then redirect
 
 @test "egress --head: an empty chain pins genesis, exit 0 (not an error)" {
   [ ! -f "$LOG" ]                        # precondition: the no-log case is what we are exercising
@@ -48,9 +44,8 @@ _head_err() { cmd_egress_head "$@" 2>&1 >/dev/null; }      # stderr only (order 
   [ -n "$first" ] && [ "$first" != "$second" ]
 }
 
-# The fail-closed contract. Reorder trips prev-link; a body byte-flip trips self-hash. Neither may
-# yield a pinnable head on stdout - assert on stdout emptiness, not on the stderr message (production
-# callers can discard stderr, so a message-only assertion would pass for the wrong reason).
+# Fail-closed contract. Assert on stdout emptiness, not the stderr message - a caller can discard stderr,
+# so a message-only assertion would pass for the wrong reason.
 @test "egress --head: a REORDERED chain emits no head and exits non-zero" {
   _rec a.example.com; _rec b.example.com; _rec c.example.com
   { sed -n '2p' "$LOG"; sed -n '1p' "$LOG"; sed -n '3p' "$LOG"; } > "$LOG.r"; mv "$LOG.r" "$LOG"
@@ -96,9 +91,7 @@ _head_err() { cmd_egress_head "$@" 2>&1 >/dev/null; }      # stderr only (order 
   assert_output --partial '"reason":"prev-link"'
 }
 
-# The stream split IS the interface: `sluice egress --head > head.txt` must write a pinnable hash and
-# nothing else, with the human context on stderr. If commentary ever leaked to stdout, every pinned head
-# on every user's machine would silently become a multi-line file that no later comparison can match.
+# The split IS the interface: `--head > head.txt` must capture a bare hash, or no later comparison matches.
 @test "egress --head: context goes to stderr, never stdout" {
   _rec a.example.com
   run _head_out
@@ -110,8 +103,7 @@ _head_err() { cmd_egress_head "$@" 2>&1 >/dev/null; }      # stderr only (order 
   refute_output --partial "$(_last_self)"                  # ...and did not duplicate the head onto stderr
 }
 
-# A typo'd flag must die, not silently downgrade to the human path at exit 0 - the same strictness
-# cmd_egress_verify enforces (a CI `--headd`/`--jsonn` would otherwise pin nothing and look fine).
+# A typo'd flag must die, not downgrade to the human path at exit 0 (mirrors cmd_egress_verify).
 @test "egress --head: an unknown flag is rejected, not ignored" {
   _rec a.example.com
   run _head_out --jsonn
