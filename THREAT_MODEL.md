@@ -262,6 +262,19 @@ The guarantees below hold only while these do:
     an unauthenticated URL could add an exfil host: pin it (`SLUICE_POLICY_SHA256`) or sign it
     (`SLUICE_POLICY_SIG`, see [docs/policy.md](docs/policy.md#signing)), or point it only at a URL you
     control.
+11. **Patient, low-volume exfil under the caps.** Every volume bound sluice has is scoped to **one run**
+    (`SLUICE_EGRESS_MAX_BYTES`, `SLUICE_EGRESS_HOST_BUDGETS`) or **one boot**
+    (`SLUICE_EGRESS_HARD_CAP_BYTES`, `SLUICE_ALLOW_IPS_MAX_BYTES`). An agent that moves a few KB through
+    an allowlisted host on every run, indefinitely, sits under any cap you would actually tolerate, and
+    **none of those controls ever fire**. There is no prevention for this: a cap tight enough to catch a
+    steady drip would fail ordinary runs, and splicing means the request is never inspected anyway.
+    What exists is **detection across runs**, and only if you look. The append-only audit log spans runs,
+    and `sluice egress --profile` aggregates it into per-host **cumulative** volume with the number of
+    runs each host appeared in - so a host that is small every run but present in *all* of them sorts to
+    the top. `--export`/`--export --all` ship the same records to a SIEM for alerting you don't have to
+    remember to run. Treat this as a review workflow, not a guarantee: nothing blocks the drip, and a
+    host you have already allowlisted is expected to appear across runs, so distinguishing patient exfil
+    from a normal dependency is a judgement sluice does not make for you.
 
 ## Scoped TLS interception (opt-in, off by default)
 
@@ -323,7 +336,9 @@ latter port-scoped) and never allow a host an attacker can also write to - `slui
 at run, a per-run **egress receipt** (hosts reached + bytes, in the state dir) makes after-the-fact
 audit possible, and `SLUICE_EGRESS_MAX_BYTES` (whole-box) plus `SLUICE_EGRESS_HOST_BUDGETS` (per-host)
 can gate CI on volume. These volume gates are **detective** - they surface and fail CI after the fact;
-they do not stop bytes leaving mid-flight. An org can enforce a
+they do not stop bytes leaving mid-flight. All of them are also scoped to a run or a boot, so a
+**patient drip** under the cap is bounded by nothing (item 11) - `sluice egress --profile` is the
+cross-run review that surfaces it, not a control that stops it. An org can enforce a
 deny-capable [central policy](docs/policy.md) that a developer's local config cannot loosen; that
 policy is tamper-resistant via its root-owned deployment, and a URL-served one can be pinned or
 cosign-verified ([signing](docs/policy.md#signing)).
