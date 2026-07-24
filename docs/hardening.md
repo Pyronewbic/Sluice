@@ -114,11 +114,33 @@ host can still carry ([residual risk](../THREAT_MODEL.md#residual-risk-one-line)
 
 <p align="center"><img src="../assets/hard-cap-demo.gif" width="720" alt="with SLUICE_EGRESS_HARD_CAP_BYTES=1258291 a warm GET returns http 200, proving httpbin.org is genuinely allowlisted; an upload to that same allowed host then puts 1556480 bytes on the wire before it dies (curl exit 28); re-running the warm GET that had just succeeded now times out with http 000, showing egress is dead box-wide rather than one flow being slow - which is what confirms the cap fired; the receipt closes at 1 reached, 0 blocked, 1.4 MB"></p>
 
-- `SLUICE_EGRESS_MAX_BYTES` - a **detective** budget on bytes sent to reached hosts. Over the cap,
+**The cap severs, it does not pre-empt.** `xt_quota` drops once the quota is *crossed*, so the flow is cut
+mid-transfer rather than refused up front and the chunk already in flight still lands. In the recording
+above, a 1258291-byte cap ends with 1556480 bytes on the wire - roughly 300 KB past the limit. That is the
+control working as designed; the guarantee is **bounded, not zero**, so size the cap with that overshoot
+in mind rather than as an exact ceiling.
+
+### Detective: surfaces volume after the fact
+
+These report and gate CI. They do not stop a byte leaving. Size them from
+`sluice egress --profile`, which prints this box's observed per-run volume, rather than guessing.
+
+- `SLUICE_EGRESS_MAX_BYTES` - a budget on bytes sent to reached hosts. Over the cap,
   `sluice egress` exits non-zero (a CI gate) and `sluice learn` warns. Bounds laundering volume.
-- `SLUICE_EGRESS_HOST_BUDGETS` - a **detective** *per-host* budget (`host=bytes .wildcard=bytes`), a
+- `SLUICE_EGRESS_HOST_BUDGETS` - a *per-host* budget (`host=bytes .wildcard=bytes`), a
   tighter laundering bound than the whole-box cap. Over any host's cap, `sluice egress` exits non-zero.
-- `SLUICE_EGRESS_HARD_CAP_BYTES` - a **preventive** per-boot ceiling: an in-box `xt_quota` DROP on all
+- `SLUICE_DNS_AUDIT=1` - flags DNS-tunnel patterns (many unique labels under one allowlisted parent)
+  in the receipt; `SLUICE_DNS_TUNNEL_THRESHOLD` (default 500) trips the flag.
+- The laundering gate warns at session start about allowlisted hosts an attacker can also write to;
+  `SLUICE_STRICT_LAUNDERING=1` turns that warning into a refusal to run.
+
+Every one of these is scoped to a **run** or a **boot**. None of them sees volume accumulating *across*
+runs, which is the low-and-slow channel ([threat model, item 11](../THREAT_MODEL.md#what-it-does-not-defend-against-be-explicit));
+`sluice egress --profile` is the cross-run view.
+
+### Preventive: stops the bytes
+
+- `SLUICE_EGRESS_HARD_CAP_BYTES` - a per-boot ceiling: an in-box `xt_quota` DROP on all
   proxied egress, so bytes are stopped mid-flight (even established flows hard-stop), not just gated
   after. Numeric, **>= 1 MiB**. Honest limits worth internalizing before you set a tight one: it counts
   **wire bytes** (headers, TLS overhead, and *download* ACKs debit it too), the window is **per-boot**
@@ -132,12 +154,8 @@ host can still carry ([residual risk](../THREAT_MODEL.md#residual-risk-one-line)
 - `SLUICE_BUMP_METHODS` / `SLUICE_BUMP_MAX_BODY` - upload controls on the decrypted (bumped) lane: an
   HTTP-method allowlist and a request-body cap (413 over it). No-op without `SLUICE_BUMP_DOMAINS`.
   `SLUICE_BUMP_MAX_BODY` is **per request**, not cumulative - pair it with a byte budget.
-- `SLUICE_DNS_AUDIT=1` - **detects** DNS-tunnel patterns (many unique labels under one allowlisted
-  parent) in the receipt. Detection, not prevention; `SLUICE_DNS_TUNNEL_THRESHOLD` (default 500) trips
-  the flag.
-- Laundering gate - at session start sluice warns when the allowlist contains shared hosts an
-  attacker could also write to. `SLUICE_LAUNDERING_OK=1` acknowledges and silences;
-  `SLUICE_STRICT_LAUNDERING=1` refuses to run instead.
+### Leave these alone
+
 - `SLUICE_DNS_OPEN` - leave unset: resolution is scoped to the allowlist, and a non-allowlisted
   name resolves to a dead sink that never reaches an upstream resolver (no DNS-label exfil).
   `=1` restores forward-all resolution (weaker).
