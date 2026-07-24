@@ -19,10 +19,11 @@ esac
 
 # init + info commands need no engine; resolve one only for the rest. `egress ... --all` is a
 # host-side, file-only fleet audit (no engine, no config), so it must survive the daemon being down
-# or absent - skip resolve_engine for it too, matching doctor's leniency.
+# or absent - skip resolve_engine for it too, matching doctor's leniency. `egress --head` is the same
+# kind of read (the host-side chain file), and pinning a head from CI must not require a live daemon.
 case "${1:-}" in
   init|help|-h|--help|version|-v|--version|doctor) ;;
-  egress) case " $* " in *" --all "*) ;; *) resolve_engine ;; esac ;;
+  egress) case " $* " in *" --all "*|*" --head "*) ;; *) resolve_engine ;; esac ;;
   *) resolve_engine ;;
 esac
 

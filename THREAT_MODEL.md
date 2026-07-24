@@ -281,8 +281,10 @@ checks the chain). Precisely what that buys:
   `sluice ls --egress` likewise shows the count as unknown (`?` human, `null` JSON), never `0`.
 - **Tamper-evident, not tamper-proof.** The `prev`/`self` hash chain makes any edit, reorder, or
   deletion of a *past* record detectable by `--verify`; it does not stop a host with write access from
-  rebuilding the whole chain. For non-repudiation, `--export` records into a store the producer can't
-  reach (your SIEM).
+  rebuilding the whole chain - a wholesale rebuild verifies clean. For non-repudiation the chain has to be
+  anchored outside that host: `--export` records into a store the producer can't reach (your SIEM), and
+  `--head` prints the chain head to pin (a commit, a CI artifact), which a rebuild cannot reproduce.
+  `--head` refuses to emit a head for a chain that does not already verify.
 - **Records egress seen, not payload.** Spliced (never decrypted) traffic is counted by host + bytes;
   data laundered inside an allowed-host request is in the byte total but not inspected (laundering,
   below). Volumes render in GB/TB and a single reached host over `SLUICE_EGRESS_FLAG_BYTES` (default

@@ -36,12 +36,37 @@ nor that store, so it cannot forge or erase an entry (the integrity boundary is 
 sluice egress             # this box: per-host reached vs. blocked + bytes (--json to script it)
 sluice egress --verify    # walk the hash chain; non-zero on any edit, reorder, or deletion
 sluice egress --export    # emit the append-only JSONL log (one record per run) for a SIEM or CI
+sluice egress --head      # print that chain's head hash, to pin somewhere this host can't reach
 ```
 
 `--verify` is the tamper check: each record's `self` hash must recompute and its `prev` must link to the
 previous record's `self` (genesis is 64 zeros), so altering, reordering, or dropping a past record is
 detectable. `--export` ships the raw chain into a store the producing box can't reach (your SIEM) - that
 is what turns tamper-*evident* into non-repudiation.
+
+### Pinning the head: `--head`
+
+`--verify` alone has a known ceiling, stated in the [threat model](../THREAT_MODEL.md#egress-receipts-what-they-attest-and-dont):
+it detects an edit *within* a chain, but a host with write access to the log can rebuild the **whole**
+chain consistently, and the rebuilt chain verifies. What that attack cannot do is reproduce a head you
+already published somewhere else.
+
+`--head` prints the current head - the last record's `self` - so you can pin it:
+
+```bash
+sluice egress --head > .sluice-head        # commit it, or ship it to CI artifacts / your SIEM
+sluice egress --head --json                # {"schema":"sluice.egress-head/v1","head":"...","records":N,...}
+```
+
+The head goes to **stdout alone** (commentary to stderr), so the redirect above captures a bare hash.
+Later, re-running `--head` and comparing against the pinned value detects a wholesale rebuild that
+`--verify` would pass. An empty chain pins the genesis value (64 zeros), which is itself meaningful - it
+later proves the chain started where you saw it start.
+
+`--head` **fails closed**: if the chain does not verify it prints *no* head and exits non-zero, because
+pinning the head of an already-broken chain would launder a tampered log into a trusted-looking pin.
+Like `--all`, it is a pure host-side file read, so it needs **no container engine** and runs in CI with
+no daemon.
 
 ### Fleet-wide audit: `--all`
 
@@ -72,6 +97,7 @@ the suffix. So a `/v1` consumer keeps working as sluice grows.
 | `sluice.box/v1` | each `ls --json` element | adds `confighash`, `state_dir`, and `last_receipt` (a verbatim embed of the box's latest egress receipt - a fleet↔audit join; its integrity is attested by `egress --verify`, not by `ls`) |
 | `sluice.egress/v1` | `egress --json`, each receipt record | per-host reached/blocked + bytes; always-on `fw_dropped {packets,bytes}` + `denied_ip_requests` (raw-IP / non-HTTP drops the proxy log can't see); `budget`/`over_budget` per host when `SLUICE_EGRESS_HOST_BUDGETS` is set; `high_volume` per host, on its bytes vs [`SLUICE_EGRESS_FLAG_BYTES`](configuration.md); `allow_ips[]` when `SLUICE_ALLOW_IPS` is set; `dns` volume/tunnel fields when `SLUICE_DNS_AUDIT=1` |
 | `sluice.egress-verify/v1` | `egress --verify --json` | one box's chain result |
+| `sluice.egress-head/v1` | `egress --head --json` | the chain head to pin externally; `head` is null (and `verified` false) whenever the chain does not walk clean |
 | `sluice.fleet-verify/v1` | `egress --verify --all --json` | every box's chain result |
 
 Every field is additive within its `/v1`; this table is the single registry.
