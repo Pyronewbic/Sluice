@@ -68,6 +68,35 @@ pinning the head of an already-broken chain would launder a tampered log into a 
 Like `--all`, it is a pure host-side file read, so it needs **no container engine** and runs in CI with
 no daemon.
 
+### Sizing a byte cap from your own data: `--profile`
+
+`SLUICE_EGRESS_MAX_BYTES` ships empty, and a number picked without evidence is either so loose it never
+fires or so tight it fails honest runs. `--profile` reports what this box actually moved:
+
+```bash
+sluice egress --profile              # last 20 runs: per-run total/max/median, per-host cumulative
+sluice egress --profile --runs 100   # widen the window
+sluice egress --profile --json       # {"schema":"sluice.egress-profile/v1", per_run:{...}, hosts:[...]}
+```
+
+```
+sluice-blog egress profile   13 run(s), 2026-07-10T09:12:04Z .. 2026-07-24T11:40:22Z
+  per run   total 56.6 MB   max 45.8 MB   median 918.0 KB   mean 4.4 MB
+  per host, CUMULATIVE across those runs (a per-run cap never sees this column)
+    registry.npmjs.org     56.1 MB cumulative   13/13 runs, max run 45.8 MB
+    drip.example.com      507.8 KB cumulative   13/13 runs, max run 39.1 KB
+  suggested SLUICE_EGRESS_MAX_BYTES=96080000 (91.6 MB, 2x the largest observed run)
+```
+
+The **cumulative** column is the part no cap gives you. Every byte budget sluice has is per-run or
+per-boot, so a host moving a little on every run stays under any cap you would tolerate while its total
+grows without bound. Sorting by cumulative bytes puts that host at the top even when its per-run number
+looks unremarkable - the `runs` fraction (`13/13`) is the tell: something present in *every* run.
+
+Reading it is a review step, not a gate; sluice does not decide that a persistent host is malicious.
+`--profile` is advisory and never changes exit status. It reads the audit log host-side (no engine), and
+warns on stderr if that log does not verify - integrity is still `--verify`'s job.
+
 ### Fleet-wide audit: `--all`
 
 `--verify` and `--export` both take `--all` to span **every** box on the machine in one pass:
@@ -98,6 +127,7 @@ the suffix. So a `/v1` consumer keeps working as sluice grows.
 | `sluice.egress/v1` | `egress --json`, each receipt record | per-host reached/blocked + bytes; always-on `fw_dropped {packets,bytes}` + `denied_ip_requests` (raw-IP / non-HTTP drops the proxy log can't see); `budget`/`over_budget` per host when `SLUICE_EGRESS_HOST_BUDGETS` is set; `high_volume` per host, on its bytes vs [`SLUICE_EGRESS_FLAG_BYTES`](configuration.md); `allow_ips[]` when `SLUICE_ALLOW_IPS` is set; `dns` volume/tunnel fields when `SLUICE_DNS_AUDIT=1` |
 | `sluice.egress-verify/v1` | `egress --verify --json` | one box's chain result |
 | `sluice.egress-head/v1` | `egress --head --json` | the chain head to pin externally; `head` is null (and `verified` false) whenever the chain does not walk clean |
+| `sluice.egress-profile/v1` | `egress --profile --json` | observed volume over the last N runs: `per_run` total/max/median/mean, plus `hosts[]` with cumulative `bytes`, the `runs` each appeared in, and `max_run_bytes` |
 | `sluice.fleet-verify/v1` | `egress --verify --all --json` | every box's chain result |
 
 Every field is additive within its `/v1`; this table is the single registry.
