@@ -161,15 +161,16 @@ cmd_egress_export() {
   cat "$log"
 }
 
-# Walk ONE egress-log.jsonl hash chain. Sets _VCF_RECORDS / _VCF_BROKEN / _VCF_REASON and returns 0 if
-# intact, 1 on the first break (self-hash / prev-link) or an unreadable file. Byte-identical chain
+# Walk ONE egress-log.jsonl hash chain. Sets _VCF_RECORDS / _VCF_BROKEN / _VCF_REASON / _VCF_HEAD and
+# returns 0 if intact, 1 on the first break (self-hash / prev-link) or an unreadable file. _VCF_HEAD is
+# only meaningful on a 0 return - the last record's `self` (genesis when the chain is empty). Byte-identical chain
 # semantics to the old inline loop - the `|| [ -n "$line" ]` unterminated-tail catch and the blank-line
 # continue are both pinned by test/verify-receipt-unit.bats (which must pass unmodified). Shared by the
 # single-box `egress --verify` and the fleet `egress --verify --all`; M3's rotation adds a `rotation-link`
 # reason on top of this walker.
 _verify_chain_file() {
   local log="$1"
-  _VCF_RECORDS=0; _VCF_BROKEN=""; _VCF_REASON=""
+  _VCF_RECORDS=0; _VCF_BROKEN=""; _VCF_REASON=""; _VCF_HEAD=""
   # A file we cannot read (perms) reports unreadable, never a silent pass (fail closed, like the audit reads).
   [ -r "$log" ] || { _VCF_REASON=unreadable; return 1; }
   local n=0 prev="0000000000000000000000000000000000000000000000000000000000000000" line payload self pfield
@@ -197,7 +198,7 @@ _verify_chain_file() {
     fi
     prev="$self"
   done < "$log"
-  _VCF_RECORDS="$n"; return 0
+  _VCF_RECORDS="$n"; _VCF_HEAD="$prev"; return 0
 }
 
 # `sluice egress --verify`: walk the hash chain of the egress audit log; OK only if every line's
@@ -232,6 +233,49 @@ cmd_egress_verify() {
       prev-link) echo "[sluice] ${E_RED}egress log TAMPERED${E_RST}: line $_VCF_BROKEN prev-link broken - reordered or dropped ($(_tilde "$log"))" >&2 ;;
       unreadable) echo "[sluice] ${E_RED}egress log unreadable${E_RST}: $(_tilde "$log")" >&2 ;;
       *)          echo "[sluice] ${E_RED}egress log TAMPERED${E_RST}: line $_VCF_BROKEN self-hash mismatch ($(_tilde "$log"))" >&2 ;;
+    esac
+  fi
+  return 1
+}
+
+# `sluice egress --head [--json]`: print the chain head - the last record's `self` - so it can be pinned
+# somewhere the producing host can't reach (a commit, a CI artifact, your SIEM). That external pin is what
+# upgrades tamper-EVIDENT to non-repudiation: --verify alone passes on a chain rebuilt wholesale by a host
+# with write access, but it cannot reproduce a head you already published.
+# Fails CLOSED: the chain is walked first and a broken one prints NO head, because pinning the head of a
+# chain that does not verify would launder a tampered log into a trusted-looking pin. Head goes to stdout
+# alone (`> head.txt` is the intended use); commentary to stderr.
+cmd_egress_head() {
+  local json=0
+  case "${1:-}" in
+    --json) json=1 ;;
+    "")     ;;
+    *)      die "usage: sluice egress --head [--json]" ;;
+  esac
+  local log="${XDG_STATE_HOME:-$HOME/.local/state}/sluice/$slug/egress-log.jsonl"
+  local genesis="0000000000000000000000000000000000000000000000000000000000000000"
+  # No log = an empty chain, whose head IS genesis: a real, pinnable value (it later proves the chain
+  # started where you saw it start), so this is exit 0, not an error - matching --verify's empty case.
+  if [ ! -f "$log" ]; then
+    if [ "$json" = 1 ]; then printf '{"schema":"sluice.egress-head/v1","head":"%s","records":0,"verified":true,"reason":null}\n' "$genesis"
+    else printf '%s\n' "$genesis"; echo "[sluice] egress chain head: empty chain (genesis), no log yet at $(_tilde "$log")" >&2; fi
+    return 0
+  fi
+  if _verify_chain_file "$log"; then
+    if [ "$json" = 1 ]; then printf '{"schema":"sluice.egress-head/v1","head":"%s","records":%d,"verified":true,"reason":null}\n' "$_VCF_HEAD" "$_VCF_RECORDS"
+    else
+      printf '%s\n' "$_VCF_HEAD"
+      echo "[sluice] egress chain head: $_VCF_RECORDS record(s), ${C_GRN}chain intact${C_RST} ($(_tilde "$log"))" >&2
+    fi
+    return 0
+  fi
+  if [ "$json" = 1 ]; then
+    local _bl="$_VCF_BROKEN"; [ -n "$_bl" ] || _bl=null
+    printf '{"schema":"sluice.egress-head/v1","head":null,"records":%d,"verified":false,"reason":"%s","broken_line":%s}\n' "$_VCF_RECORDS" "$_VCF_REASON" "$_bl"
+  else
+    case "$_VCF_REASON" in
+      unreadable) echo "[sluice] ${E_RED}egress log unreadable${E_RST}: $(_tilde "$log") - no head emitted" >&2 ;;
+      *)          echo "[sluice] ${E_RED}egress log TAMPERED${E_RST}: line $_VCF_BROKEN ($_VCF_REASON) - no head emitted ($(_tilde "$log"))" >&2 ;;
     esac
   fi
   return 1
