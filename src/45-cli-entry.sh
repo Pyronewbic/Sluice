@@ -23,7 +23,7 @@ esac
 # read: pinning a head from CI must not require a live daemon.
 case "${1:-}" in
   init|help|-h|--help|version|-v|--version|doctor) ;;
-  egress) case " $* " in *" --all "*|*" --head "*) ;; *) resolve_engine ;; esac ;;
+  egress) case " $* " in *" --all "*|*" --head "*|*" --profile "*) ;; *) resolve_engine ;; esac ;;
   *) resolve_engine ;;
 esac
 

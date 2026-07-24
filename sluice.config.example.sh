@@ -117,6 +117,8 @@ SLUICE_STRICT_LAUNDERING=""
 
 # Egress volume budget (bytes SENT OUT this run). Over it, `sluice egress` exits non-zero
 # (gate CI) and the run's receipt warns. Empty = off. DETECTIVE (reports after the fact).
+# Size it from your own runs, not a guess: `sluice egress --profile` prints observed per-run
+# volume for this box and suggests a number. Per-RUN, so it never sees a slow drip across runs.
 SLUICE_EGRESS_MAX_BYTES=""
 
 # Per-host detective budget: "host=bytes .wildcard=bytes ..." - a tighter laundering bound than the
