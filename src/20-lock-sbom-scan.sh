@@ -275,6 +275,132 @@ cmd_egress_head() {
   return 1
 }
 
+# Fold the last $2 records of chain file $1 into profile rows: one R line (per-run stats) then one H line
+# per reached host (cumulative bytes, how many runs it appeared in, its largest single run).
+# The scan keys on `","class":"` with REAL quotes - _json_esc always emits a data quote as \", so that
+# sequence can only ever be the true delimiter, never a crafted hostname.
+_egress_profile_rows() {
+  # tail, not a windowing pass in awk: the per-host tallies must cover the SAME runs as the per-run
+  # stats, and it keeps an unbounded log off the scan.
+  tail -n "$2" "$1" | LC_ALL=C awk '
+    function num(s,   t) { t=s; sub(/[^0-9].*$/, "", t); return t+0 }
+    # Reverse _json_esc so the host is the real name, not its escaped form (the JSON renderer re-escapes,
+    # and a double-escaped host would reach consumers). Control bytes dropped, never re-emitted.
+    function unesc(s,   out,i,c,n) {
+      n=length(s); out=""
+      for (i=1; i<=n; i++) {
+        c=substr(s,i,1)
+        if (c=="\\" && i<n) { i++; c=substr(s,i,1) }
+        if (c !~ /[[:cntrl:]]/) out=out c
+      }
+      return out
+    }
+    # Only sluice-written records count as runs: a blank line would otherwise land as a 0-byte run and
+    # blank out the window timestamp.
+    index($0, "{\"schema\":\"sluice.egress/v1\"") != 1 { next }
+    {
+      line=$0
+      ts=""; p=index(line, "\"ts\":\"")
+      if (p) { rest=substr(line, p+6); q=index(rest, "\""); if (q) ts=substr(rest, 1, q-1) }
+      # totals.bytes: anchored on the totals object, since host elements carry a "bytes" key too
+      tb=0; p=index(line, "\"totals\":{")
+      if (p) { rest=substr(line, p); q=index(rest, "\"bytes\":"); if (q) tb=num(substr(rest, q+8)) }
+      nrun++; runtot[nrun]=tb; runts[nrun]=ts
+      p=index(line, "\"hosts\":[")
+      if (!p) next
+      rest=substr(line, p+8)
+      while ((s=index(rest, "{\"host\":\"")) > 0) {
+        rest=substr(rest, s+9)
+        e=index(rest, "\",\"class\":\"")
+        if (!e) break
+        host=unesc(substr(rest, 1, e-1)); rest=substr(rest, e+11)
+        cls=substr(rest, 1, index(rest, "\"")-1)
+        b=0; q=index(rest, "\"bytes\":"); if (q) b=num(substr(rest, q+8))
+        if (cls == "reached") {
+          hb[host]+=b; if (b>hmax[host]) hmax[host]=b
+          if (hseen[host] != nrun) { hruns[host]++; hseen[host]=nrun }
+        }
+      }
+    }
+    END {
+      if (!nrun) exit 0
+      n=0; tot=0; mx=0
+      for (i=1; i<=nrun; i++) { n++; v[n]=runtot[i]; tot+=v[n]; if (v[n]>mx) mx=v[n] }
+      for (i=2; i<=n; i++) { x=v[i]; j=i-1; while (j>0 && v[j]>x) { v[j+1]=v[j]; j-- } v[j+1]=x }
+      med = (n%2) ? v[(n+1)/2] : (v[n/2]+v[n/2+1])/2
+      printf "R\t%.0f\t%.0f\t%.0f\t%.0f\t%d\t%s\t%s\n", tot, mx, med, tot/n, n, runts[1], runts[nrun]
+      for (h in hb) printf "H\t%.0f\t%d\t%.0f\t%s\n", hb[h], hruns[h], hmax[h], h
+    }
+  '
+}
+
+# `sluice egress --profile [--runs N] [--json]`: observed volume across recent runs, so a byte cap comes
+# from your own workload rather than a guess - and so per-host CUMULATIVE volume (which no per-run cap
+# ever sees) is reviewable. Host-side read of the audit log; no engine.
+cmd_egress_profile() {
+  local json=0 runs=20
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --json)   json=1 ;;
+      --runs)   [ -n "${2:-}" ] || die "usage: sluice egress --profile [--runs N] [--json]"; runs="$2"; shift ;;
+      --runs=*) runs="${1#--runs=}" ;;
+      *)        die "usage: sluice egress --profile [--runs N] [--json]" ;;
+    esac
+    shift
+  done
+  # Bound the length before 10# (an all-digit 2^63 overflows comparisons into passing).
+  case "$runs" in ''|*[!0-9]*) die "--runs needs a positive integer (got: $runs)" ;; esac
+  [ "${#runs}" -le 9 ] || die "--runs is unreasonably large: $runs"
+  runs="$(( 10#$runs ))"; [ "$runs" -ge 1 ] || die "--runs needs a positive integer (got: 0)"
+
+  local log="${XDG_STATE_HOME:-$HOME/.local/state}/sluice/$slug/egress-log.jsonl"
+  if [ ! -f "$log" ]; then
+    if [ "$json" = 1 ]; then printf '{"schema":"sluice.egress-profile/v1","box":"%s","runs":0,"per_run":null,"hosts":[]}\n' "$(_json_esc "$container")"
+    else echo "[sluice] no egress log yet at $(_tilde "$log") - run the box first." >&2; fi
+    return 0
+  fi
+  # Advisory, not a gate: profiling a rebuilt log would otherwise report its numbers without comment.
+  _verify_chain_file "$log" || echo "[sluice] ${E_YEL}warning${E_RST}: this egress log does not verify ($_VCF_REASON) - the numbers below come from a chain 'sluice egress --verify' rejects." >&2
+  local rows; rows="$(_egress_profile_rows "$log" "$runs")"
+  if [ -z "$rows" ]; then
+    if [ "$json" = 1 ]; then printf '{"schema":"sluice.egress-profile/v1","box":"%s","runs":0,"per_run":null,"hosts":[]}\n' "$(_json_esc "$container")"
+    else echo "[sluice] egress log has no records yet ($(_tilde "$log"))." >&2; fi
+    return 0
+  fi
+  local TAB; TAB="$(printf '\t')"
+  local _k tot mx med mean nruns fts lts
+  IFS="$TAB" read -r _k tot mx med mean nruns fts lts <<EOF
+$(printf '%s\n' "$rows" | grep '^R	')
+EOF
+  local hrows; hrows="$(printf '%s\n' "$rows" | grep '^H	' | LC_ALL=C sort -t"$TAB" -k2,2nr -k5,5 || true)"
+
+  if [ "$json" = 1 ]; then
+    local hosts_json="" first=1 _h _b _r _m
+    while IFS="$TAB" read -r _k _b _r _m _h; do
+      [ -n "$_h" ] || continue
+      [ "$first" = 1 ] && first=0 || hosts_json="$hosts_json,"
+      hosts_json="$hosts_json{\"host\":\"$(_json_esc "$_h")\",\"bytes\":$_b,\"runs\":$_r,\"max_run_bytes\":$_m}"
+    done <<EOF
+$hrows
+EOF
+    printf '{"schema":"sluice.egress-profile/v1","box":"%s","runs":%s,"window":{"first_ts":"%s","last_ts":"%s"},"per_run":{"total_bytes":%s,"max_bytes":%s,"median_bytes":%s,"mean_bytes":%s},"hosts":[%s]}\n' \
+      "$(_json_esc "$container")" "$nruns" "$(_json_esc "$fts")" "$(_json_esc "$lts")" "$tot" "$mx" "$med" "$mean" "$hosts_json"
+    return 0
+  fi
+
+  echo "${C_BLD}$container egress profile${C_RST}   $nruns run(s), $fts .. $lts"
+  echo "  ${C_DIM}per run${C_RST}   total $(_human_bytes "$tot")   max $(_human_bytes "$mx")   median $(_human_bytes "$med")   mean $(_human_bytes "$mean")"
+  if [ -n "$hrows" ]; then
+    echo "  ${C_DIM}per host, CUMULATIVE across those runs (a per-run cap never sees this column)${C_RST}"
+    printf '%s\n' "$hrows" | LC_ALL=C awk -F"$TAB" -v dim="$C_DIM" -v rst="$C_RST" -v n="$nruns" "$_AWK_HUMAN"'
+      { b[NR]=$2; r[NR]=$3; m[NR]=$4; h[NR]=$5; if (length($5)>w && length($5)<=40) w=length($5) }
+      END { for (i=1;i<=NR;i++)
+              printf "    %-*s  %10s cumulative   %s%s/%s runs, max run %s%s\n", w, h[i], human(b[i]), dim, r[i], n, human(m[i]), rst }'
+  fi
+  # 2x the largest observed run: headroom for a heavier-than-usual run without silencing the gate.
+  echo "  ${C_DIM}suggested SLUICE_EGRESS_MAX_BYTES=$(( mx * 2 )) ($(_human_bytes "$(( mx * 2 ))"), 2x the largest observed run)${C_RST}"
+}
+
 # `sluice egress --verify --all [--json]`: walk EVERY box's egress chain in one pass - the fleet-wide
 # integrity gate. Pure host-side file reads (no engine, no per-box config), so it covers orphaned boxes
 # and runs with the daemon down. Exit 1 if any chain is broken/unreadable, 0 on an intact or empty fleet.

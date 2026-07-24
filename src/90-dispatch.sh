@@ -40,7 +40,8 @@ case "${1:-run-default}" in
       --export)  cmd_egress_export; exit $? ;;
       --verify)  cmd_egress_verify "${2:-}"; exit $? ;;   # accepts a trailing --json (one verify object)
       --head)    cmd_egress_head "${2:-}"; exit $? ;;     # ditto; head to stdout, commentary to stderr
-      *)         die "usage: sluice egress [--json | --export [--all] | --verify [--all] [--json] | --head [--json]]" ;;   # --all is dispatched earlier (src/60), before config/engine
+      --profile) shift; cmd_egress_profile "$@"; exit $? ;;
+      *)         die "usage: sluice egress [--json | --export [--all] | --verify [--all] [--json] | --head [--json] | --profile [--runs N] [--json]]" ;;   # --all is dispatched earlier (src/60), before config/engine
     esac
     ;;
   lock)

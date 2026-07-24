@@ -104,6 +104,7 @@ Inspect:
   egress           show what this box reached vs. was blocked (--json | --export | --verify | --head)
                    --verify/--export accept --all to span every box's audit log (fleet-wide, no engine)
                    --head prints the audit chain's head hash to pin externally (no engine)
+                   --profile reports observed per-run + per-host volume, to size a byte cap
   logs             follow firewall + readiness logs
   lock             record installed apk+npm+pip+gem+go+cargo versions to sluice.lock (supply-chain audit)
                    --check fails on drift (CI gate, --json); --enforce is the strict variant; --diff shows it;
@@ -143,7 +144,7 @@ help_for() {
     prune)   echo "sluice prune [--orphans] - remove every sluice container + image (or only orphans); confirms." ;;
     doctor)  echo "sluice doctor [--json]  - health check: engine, image, allowlist, blocked egress." ;;
     ls)      echo "sluice ls [--running|--orphans|--stack <name>|--egress|--json] - list boxes + posture (allow/ports/lock; --egress adds live blocked counts). Posture populates after rebuild." ;;
-    egress)  echo "sluice egress [--json | --export [--all] | --verify [--all] [--json] | --head [--json]]  - reached vs. blocked; --export the append-only audit log (JSONL), --verify its hash chain, --head print that chain's head hash for an external pin (stdout; fails closed on a broken chain); --all spans every box (fleet-wide, no engine needed)." ;;
+    egress)  echo "sluice egress [--json | --export [--all] | --verify [--all] [--json] | --head [--json] | --profile [--runs N] [--json]]  - reached vs. blocked; --export the append-only audit log (JSONL), --verify its hash chain, --head print that chain's head hash for an external pin (stdout; fails closed on a broken chain), --profile observed per-run + per-host volume across recent runs; --all spans every box (fleet-wide, no engine needed)." ;;
     logs)    echo "sluice logs             - follow firewall + readiness logs." ;;
     lock)    echo "sluice lock [--check [--json] | --diff [--json] | --enforce [--json] | --sbom [--format cyclonedx|spdx] | --scan [--json] [--fail-on <sev>] | --pin] - record/verify/vuln-scan the supply-chain inventory; --pin writes a replay manifest." ;;
     smoke)   echo "sluice smoke            - build (if needed) + run the image smoke test." ;;

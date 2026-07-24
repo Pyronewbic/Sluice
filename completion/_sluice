@@ -69,7 +69,7 @@ _sluice() {
     lock)    _arguments '--check[fail on drift]' '--diff[show drift]' '--enforce[strict CI gate]' '--sbom[emit an SBOM]' '--format[SBOM format]:format:(cyclonedx spdx)' '--scan[vuln-scan via host grype/trivy]' '--pin[write a replay manifest (sluice.pin)]' '--fail-on[gate on severity]:severity:(negligible low medium high critical)' '--json[machine-readable]' '--help[usage]' ;;
     ls)      _arguments '--running[running boxes only]' '--orphans[orphan boxes only]' '--stack[filter by stack]:stack:' '--egress[live blocked-egress counts]' '--json[machine-readable]' '--help[usage]' ;;
     prune)   _arguments '--orphans[remove only orphans]' '--help[usage]' ;;
-    egress)  _arguments '--json[machine-readable]' '--export[dump the append-only audit log as JSONL]' '--verify[verify the audit log hash chain]' '--head[print the audit chain head hash to pin externally]' '--all[span every box (fleet-wide)]' '--help[usage]' ;;
+    egress)  _arguments '--json[machine-readable]' '--export[dump the append-only audit log as JSONL]' '--verify[verify the audit log hash chain]' '--head[print the audit chain head hash to pin externally]' '--profile[observed per-run + per-host volume across recent runs]' '--runs[how many recent runs --profile covers]' '--all[span every box (fleet-wide)]' '--help[usage]' ;;
     doctor|version) _arguments '--json[machine-readable]' '--help[usage]' ;;
     init)    _arguments '--force[overwrite]' '--update[re-detect, keep your edits]' '--help[usage]' ;;
     agent)
