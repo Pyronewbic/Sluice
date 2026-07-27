@@ -12,14 +12,17 @@ Run any project - or a coding agent in full YOLO mode - in a locked-down contain
 firewall** (only the hosts you allow, by name, are reachable) - and ends every run with a
 **receipt** of exactly what it reached and what the firewall blocked.
 
-<p align="center"><img src="assets/agent-demo.gif" width="680" alt="sluice agent runs a coding agent caged: the presets listed with auth status read live from the host env, 'cat .env' inside the box printing nothing because SLUICE_MASK shadows the secret, and an egress receipt showing api.anthropic.com reached in green and pypi.org blocked in red"></p>
-
-The same cage contains any untrusted **dependency**, too. Here a poisoned npm package's module
-code runs the moment your app imports it and tries to steal your `.env` and SSH key and POST them
-out - the sandbox masks the secret, never mounts your keys, and drops the exfil, while the install
-and import still complete:
+Here a poisoned npm package's module code runs the moment your app imports it and tries to steal
+your `.env` and SSH key and POST them out - the sandbox masks the secret, never mounts your keys,
+and drops the exfil, while the install and import still complete, and the run ends with a
+tamper-evident receipt of the block:
 
 <p align="center"><img src="assets/npm-supply-chain.gif" width="680" alt="a routine npm install runs clean, then the app imports a poisoned dependency whose module code harvests secrets: inside the sandbox the .env reads 0 bytes (masked by SLUICE_MASK), ~/.ssh is not mounted, and the exfil POST to the attacker host is dropped by the default-DROP firewall; the install and import still complete, and the egress receipt shows registry.npmjs.org reached in green and the exfil host blocked in red, the record tamper-evident"></p>
+
+The same cage drops a **coding agent** in full YOLO mode into the same box - non-root, seeing only
+this repo, reaching only its own model API:
+
+<p align="center"><img src="assets/agent-demo.gif" width="680" alt="sluice agent runs a coding agent caged: the presets listed with auth status read live from the host env, 'cat .env' inside the box printing nothing because SLUICE_MASK shadows the secret, and an egress receipt showing api.anthropic.com reached in green and pypi.org blocked in red"></p>
 
 Drop a `sluice.config.sh` in a directory and run `sluice`, or just run `sluice` and let it
 detect the stack, scaffold the config, and build + run it sandboxed.
