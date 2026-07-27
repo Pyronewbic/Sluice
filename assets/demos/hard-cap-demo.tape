@@ -32,6 +32,9 @@ Set Height 700
 Set Padding 28
 Set Theme "Dracula"
 Set TypingSpeed 0ms
+# Frame 0 is the poster frame every static embed shows (LinkedIn, a paused README GIF).
+# Start on the payoff, not a bare prompt - end of beat 2: the cap has fired, the warm GET now times out at http 000.
+Set LoopOffset 85%
 
 Hide
 Type "source .demos/hard-cap-setup.sh"
