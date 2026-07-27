@@ -5,15 +5,20 @@
 # The egress rows come from a deterministic off-camera warm-up run (pypi/anthropic), so the ledger
 # is real and survives the intervening cat .env beat.
 #
+# The setup exports SLUICE_LAUNDERING_OK=1: api.anthropic.com is a real launderer, so the (correct)
+# session-start warning fires every run and would clutter each on-camera beat. This demo is about the
+# cage, not that caveat - which README + THREAT_MODEL cover prominently - so acknowledge it off camera.
+#
 # Reproduce (from the repo root; .demos/ is gitignored recording scratch):
 #   d=.demos/agent; rm -rf "$d"; mkdir -p "$d" .demos/render
 #   cp assets/demos/agent-demo.config.sh "$d/sluice.config.sh"
 #   ( cd "$d" && echo 'OPENAI_API_KEY=sk-live-do-not-commit' > .env )
-#   export PATH="$PWD/bin:$PATH" SLUICE_NO_BANNER=1 ANTHROPIC_API_KEY=sk-demo
+#   printf 'export PATH="$PWD/bin:$PATH"\nexport SLUICE_NO_BANNER=1 SLUICE_NO_UPDATE_CHECK=1 DOCKER_CLI_HINTS=false ANTHROPIC_API_KEY=sk-demo SLUICE_LAUNDERING_OK=1\nexport PS1="$ "\ncd .demos/agent\n' > .demos/agent-setup.sh
+#   export PATH="$PWD/bin:$PATH" SLUICE_NO_BANNER=1 ANTHROPIC_API_KEY=sk-demo SLUICE_LAUNDERING_OK=1
 #   ( cd "$d" && SLUICE_YES=1 sluice run true )                                   # build + warm
 #   ( cd "$d" && SLUICE_YES=1 sluice run sh -c 'curl -s -m6 -o /dev/null https://pypi.org; curl -s -m6 -o /dev/null https://api.anthropic.com; true' )  # real reached/blocked rows
 #   vhs assets/demos/agent-demo.tape                                             # writes .demos/render/agent-demo.gif
-#   cp .demos/render/agent-demo.gif assets/agent-demo.gif
+#   gifsicle -O3 --colors 128 .demos/render/agent-demo.gif -o assets/agent-demo.gif
 
 Output ".demos/render/agent-demo.gif"
 Set Shell "bash"
@@ -23,6 +28,9 @@ Set Height 580
 Set Padding 28
 Set Theme "Dracula"
 Set TypingSpeed 0ms
+# Frame 0 is the poster frame every static embed shows (LinkedIn, a paused README GIF).
+# Start on the payoff, not a bare prompt - beat 3: the egress receipt, api.anthropic.com green / pypi.org red.
+Set LoopOffset 80%
 
 Hide
 Type "source .demos/agent-setup.sh; clear"
