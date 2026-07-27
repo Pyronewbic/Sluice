@@ -228,9 +228,11 @@ weaknesses** in [`THREAT_MODEL.md`](THREAT_MODEL.md):
   anything that matters.
 
 Don't take the firewall on faith - **falsify it yourself**. `sh test/adversarial/canary-exfil.sh`
-plants a marked canary in a project, tries to POST it to a host you didn't allow, and checks a receiver
-you control for whether the marker actually left - with the uncaged run as the leaking control. It exits
-non-zero if the block ever fails ([test/adversarial/](test/adversarial/README.md)).
+plants a marked canary in a project and tries to POST it to a host you didn't allow; the verdict comes
+from sluice's own tamper-evident receipt (which records the destination as blocked), and an uncaged
+control proves the payload really exfiltrates. It then allowlists the sink and confirms the block
+disappears - so the check can actually fail - and exits non-zero if the block is ever missing
+([test/adversarial/](test/adversarial/README.md)).
 
 Build-time setup runs before the firewall (free egress for dependency installs); the
 *running* container is locked down.
