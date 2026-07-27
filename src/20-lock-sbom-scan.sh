@@ -300,8 +300,9 @@ _egress_profile_rows() {
     index($0, "{\"schema\":\"sluice.egress/v1\"") != 1 { next }
     {
       line=$0
+      # unesc the ts too: it renders raw on the human path, so a crafted ts must not carry control bytes.
       ts=""; p=index(line, "\"ts\":\"")
-      if (p) { rest=substr(line, p+6); q=index(rest, "\""); if (q) ts=substr(rest, 1, q-1) }
+      if (p) { rest=substr(line, p+6); q=index(rest, "\""); if (q) ts=unesc(substr(rest, 1, q-1)) }
       # totals.bytes: anchored on the totals object, since host elements carry a "bytes" key too
       tb=0; p=index(line, "\"totals\":{")
       if (p) { rest=substr(line, p); q=index(rest, "\"bytes\":"); if (q) tb=num(substr(rest, q+8)) }
@@ -315,7 +316,10 @@ _egress_profile_rows() {
         if (!e) break
         host=unesc(substr(rest, 1, e-1)); rest=substr(rest, e+11)
         cls=substr(rest, 1, index(rest, "\"")-1)
-        b=0; q=index(rest, "\"bytes\":"); if (q) b=num(substr(rest, q+8))
+        # Bound the bytes search to THIS host object (flat, so its first } ends it); an unbounded scan
+        # would borrow the next hosts bytes when this element omits the key.
+        ee=index(rest, "}"); seg=(ee ? substr(rest, 1, ee) : rest)
+        b=0; q=index(seg, "\"bytes\":"); if (q) b=num(substr(seg, q+8))
         if (cls == "reached") {
           hb[host]+=b; if (b>hmax[host]) hmax[host]=b
           if (hseen[host] != nrun) { hruns[host]++; hseen[host]=nrun }
@@ -398,7 +402,14 @@ EOF
               printf "    %-*s  %10s cumulative   %s%s/%s runs, max run %s%s\n", w, h[i], human(b[i]), dim, r[i], n, human(m[i]), rst }'
   fi
   # 2x the largest observed run: headroom for a heavier-than-usual run without silencing the gate.
-  echo "  ${C_DIM}suggested SLUICE_EGRESS_MAX_BYTES=$(( mx * 2 )) ($(_human_bytes "$(( mx * 2 ))"), 2x the largest observed run)${C_RST}"
+  # Clamp: a crafted log can make mx*2 overflow int64 to a NEGATIVE value, which the byte-cap parser then
+  # treats as non-numeric and IGNORES - so a corrupted suggestion must never be the gate-disabling value.
+  local _sug=$(( mx * 2 ))
+  if [ "$_sug" -lt "$mx" ]; then
+    echo "  ${C_DIM}suggested SLUICE_EGRESS_MAX_BYTES: max run $(_human_bytes "$mx") is implausibly large - inspect the log ('sluice egress --verify') before sizing a cap${C_RST}"
+  else
+    echo "  ${C_DIM}suggested SLUICE_EGRESS_MAX_BYTES=$_sug ($(_human_bytes "$_sug"), 2x the largest observed run)${C_RST}"
+  fi
 }
 
 # `sluice egress --verify --all [--json]`: walk EVERY box's egress chain in one pass - the fleet-wide

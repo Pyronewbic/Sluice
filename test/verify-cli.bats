@@ -44,6 +44,31 @@ load test_helper/common
   assert_output --partial -- "--orphans"
 }
 
+# The host-side egress reads (--head/--profile) skip resolve_engine, but only in their CANONICAL
+# arg position. `egress --json --head` dispatches on the first subarg (--json) to the live cmd_egress,
+# which needs the engine - an any-position skip would leave RUNNER unset and leak an unbound-var error
+# under set -u. Assert the reordered forms resolve the engine cleanly (no RUNNER leak), and the canonical
+# forms stay engine-free.
+@test "egress: reordered --json --head/--profile resolve the engine, no RUNNER unbound-var leak" {
+  local d; d="$(mktemp -d)"; printf 'SLUICE_ALLOW_DOMAINS=""\nSLUICE_RUN_CMD="true"\n' > "$d/sluice.config.sh"
+  for form in "--json --head" "--json --profile"; do
+    run env -u SLUICE_ENGINE PATH=/usr/bin:/bin:/usr/sbin:/sbin SLUICE_NO_BANNER=1 SLUICE_NO_UPDATE_CHECK=1 \
+      bash -c "cd '$d' && '$SLUICE' egress $form 2>&1"
+    refute_output --partial "RUNNER: unbound variable"
+    assert_output --partial "no container engine found"   # reached resolve_engine, as the live path must
+  done
+  rm -rf "$d"
+}
+
+@test "egress: canonical --head/--profile stay engine-free (no daemon needed)" {
+  local d; d="$(mktemp -d)"; printf 'SLUICE_ALLOW_DOMAINS=""\nSLUICE_RUN_CMD="true"\n' > "$d/sluice.config.sh"
+  run env -u SLUICE_ENGINE PATH=/usr/bin:/bin:/usr/sbin:/sbin SLUICE_NO_BANNER=1 SLUICE_NO_UPDATE_CHECK=1 \
+    bash -c "cd '$d' && '$SLUICE' egress --head 2>&1"
+  assert_success                                          # prints genesis head with no engine
+  refute_output --partial "no container engine found"
+  rm -rf "$d"
+}
+
 # parent_of is public-suffix aware: the registrable parent below the longest matching suffix.
 @test "parent_of resolves registrable parents (public-suffix aware)" {
   run "$SLUICE" __parent a.example.com;            assert_output "example.com"
