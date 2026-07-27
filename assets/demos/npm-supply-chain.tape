@@ -48,6 +48,9 @@ Set Height 700
 Set Padding 28
 Set Theme "Dracula"
 Set TypingSpeed 0ms
+# Frame 0 is the poster frame every static embed shows (LinkedIn, a paused README GIF).
+# Start on the payoff, not a bare prompt - late in beat 3: the at-exit receipt, exfil host blocked in red.
+Set LoopOffset 65%
 
 Hide
 Type "source .demos/npm-setup.sh"
