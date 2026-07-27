@@ -227,6 +227,11 @@ weaknesses** in [`THREAT_MODEL.md`](THREAT_MODEL.md):
   run volume, but read [THREAT_MODEL.md](THREAT_MODEL.md) before trusting it with
   anything that matters.
 
+Don't take the firewall on faith - **falsify it yourself**. `sh test/adversarial/canary-exfil.sh`
+plants a marked canary in a project, tries to POST it to a host you didn't allow, and checks a receiver
+you control for whether the marker actually left - with the uncaged run as the leaking control. It exits
+non-zero if the block ever fails ([test/adversarial/](test/adversarial/README.md)).
+
 Build-time setup runs before the firewall (free egress for dependency installs); the
 *running* container is locked down.
 
