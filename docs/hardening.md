@@ -138,6 +138,20 @@ Every one of these is scoped to a **run** or a **boot**. None of them sees volum
 runs, which is the low-and-slow channel ([threat model, item 11](../THREAT_MODEL.md#what-it-does-not-defend-against-be-explicit));
 `sluice egress --profile` is the cross-run view.
 
+**One observed workload, for scale** - not a recommendation, your numbers will differ. Eight cold-cache
+`npm install express@4.19.2` runs (registry.npmjs.org the only allowed host) profiled as:
+
+```
+per run   total 7.8 MB   max 1.9 MB   median 865.6 KB   mean 994.8 KB
+  registry.npmjs.org   7.8 MB cumulative   8/8 runs, max run 1.9 MB
+suggested SLUICE_EGRESS_MAX_BYTES=3890540  (2x the largest observed run)
+```
+
+The spread is the point: the max run was ~2.2x the median, so a cap set from a single run's number
+would fail-CI on a normal heavier run. Profile *your* workload across several runs and set the cap from
+its max, not one sample. A coding agent that also talks to a model API will land higher and with a wider
+spread, dominated by the model host - profile it the same way.
+
 ### Preventive: stops the bytes
 
 - `SLUICE_EGRESS_HARD_CAP_BYTES` - a per-boot ceiling: an in-box `xt_quota` DROP on all
