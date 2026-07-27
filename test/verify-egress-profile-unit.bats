@@ -21,6 +21,9 @@ _run1() { _persist_receipt "$(printf 'reached\t%s\t1\t%s' "$1" "$2")" ok; }
 _run2() { _persist_receipt "$(printf 'reached\t%s\t1\t%s\nreached\t%s\t1\t%s' "$1" "$2" "$3" "$4")" ok; }
 _prof_out() { cmd_egress_profile "$@" 2>/dev/null; }
 _prof_err() { cmd_egress_profile "$@" 2>&1 >/dev/null; }
+# write a raw (un-chained) record as the whole log - the state dir is created lazily by _persist_receipt,
+# so the crafted-log tests that bypass it must mkdir first
+_raw() { mkdir -p "$(dirname "$LOG")"; printf '%s\n' "$1" > "$LOG"; }
 
 @test "profile: no log yet reports zero runs rather than failing" {
   run _prof_out --json
@@ -134,4 +137,42 @@ _prof_err() { cmd_egress_profile "$@" 2>&1 >/dev/null; }
   run _prof_out
   assert_success
   assert_output --partial "SLUICE_EGRESS_MAX_BYTES=8192"
+}
+
+# --- adversarial regressions (attack-changes, on the untrusted-log path) ---
+
+# A record writer always emits "bytes", but a crafted log element may omit it. The bytes scan must stop
+# at the host object's own `}`, or a bytes-less host silently borrows the NEXT host's count.
+@test "profile: a host element with no bytes key does not steal a neighbor's byte count" {
+  _raw '{"schema":"sluice.egress/v1","run":"r1","ts":"2026-01-01T00:00:00Z","box":"uprof","status":"ok","confighash":"x","allowlist":[],"totals":{"reached":2,"blocked":0,"bytes":999},"hosts":[{"host":"nokey.example","class":"reached","requests":1},{"host":"has.example","class":"reached","requests":1,"bytes":999,"high_volume":false}],"prev":"0000000000000000000000000000000000000000000000000000000000000000","self":"x"}'
+  run _prof_out --json
+  assert_success
+  assert_output --partial '"host":"nokey.example","bytes":0'
+  assert_output --partial '"host":"has.example","bytes":999'
+}
+
+# A crafted `ts` renders raw on the human path; it must not carry terminal control bytes (the sibling
+# host field is already sanitized). Assert on raw bytes, since the escape would be invisible in $output.
+@test "profile: a control byte in a crafted ts is not emitted to the human terminal" {
+  local esc; esc="$(printf '\033')"
+  mkdir -p "$(dirname "$LOG")"
+  printf '{"schema":"sluice.egress/v1","run":"r1","ts":"%s[31mX%s[0m","box":"uprof","status":"ok","confighash":"x","allowlist":[],"totals":{"reached":1,"blocked":0,"bytes":100},"hosts":[{"host":"a.example","class":"reached","requests":1,"bytes":100,"high_volume":false}],"prev":"0000000000000000000000000000000000000000000000000000000000000000","self":"x"}\n' "$esc" "$esc" > "$LOG"
+  cmd_egress_profile > "$BATS_TEST_TMPDIR/out.txt" 2>/dev/null || true
+  # flatten ALL bytes to one continuous hex string: od/xxd wrap lines, which can split "1b5b" across a
+  # boundary and mask a real ESC. 1b5b = ESC '[' (a CSI); it must not survive to stdout.
+  run bash -c "od -An -tx1 '$BATS_TEST_TMPDIR/out.txt' | tr -d ' \n'"
+  refute_output --partial "1b5b"
+  # positive control: the render DID run (the header line is present)
+  run cat "$BATS_TEST_TMPDIR/out.txt"
+  assert_output --partial "egress profile"
+}
+
+# A crafted byte total near INT64_MAX makes the 2x suggestion overflow to a NEGATIVE value, which the
+# byte-cap parser treats as non-numeric and IGNORES - a self-defeating "disable the gate" suggestion.
+@test "profile: an overflowing max run yields no negative suggested cap" {
+  _raw '{"schema":"sluice.egress/v1","run":"r1","ts":"2026-01-01T00:00:00Z","box":"uprof","status":"ok","confighash":"x","allowlist":[],"totals":{"reached":1,"blocked":0,"bytes":5000000000000000000},"hosts":[{"host":"a.example","class":"reached","requests":1,"bytes":5000000000000000000,"high_volume":false}],"prev":"0000000000000000000000000000000000000000000000000000000000000000","self":"x"}'
+  run _prof_out
+  assert_success
+  refute_output --partial "MAX_BYTES=-"            # never suggest a negative (gate-disabling) value
+  assert_output --partial "implausibly large"      # the clamped, honest message instead
 }

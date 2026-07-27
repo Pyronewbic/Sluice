@@ -19,11 +19,17 @@ esac
 
 # init + info commands need no engine; resolve one only for the rest. `egress ... --all` is a
 # host-side, file-only fleet audit (no engine, no config), so it must survive the daemon being down
-# or absent - skip resolve_engine for it too, matching doctor's leniency. `--head` is the same host-side
-# read: pinning a head from CI must not require a live daemon.
+# or absent - skip resolve_engine for it too, matching doctor's leniency. `--head`/`--profile` are the
+# same host-side reads. The skip must be POSITION-AWARE and mirror src/90's dispatch, which routes on the
+# FIRST subarg: `egress --json --head` dispatches to the live cmd_egress (needs the engine), so an
+# any-position match would skip resolve_engine and then hit cmd_egress with RUNNER unset. `--all` stays
+# position-independent (it is dispatched early in src/60, before this).
 case "${1:-}" in
   init|help|-h|--help|version|-v|--version|doctor) ;;
-  egress) case " $* " in *" --all "*|*" --head "*|*" --profile "*) ;; *) resolve_engine ;; esac ;;
+  egress) case " $* " in
+            *" --all "*) ;;
+            *) case "${2:-}" in --head|--profile) ;; *) resolve_engine ;; esac ;;
+          esac ;;
   *) resolve_engine ;;
 esac
 
