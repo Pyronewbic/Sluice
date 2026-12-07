@@ -793,6 +793,12 @@ cmd_scan() {
   # shellcheck disable=SC2064  # expand $tmp NOW: the local is gone when the trap fires
   trap "rm -f '$tmp'" EXIT
   cmd_sbom > "$tmp"   # reuse the CycloneDX SBOM; the inner maybe_build is a no-op now, so $tmp is clean
+  # A failed in-image read yields a valid but empty SBOM, which any scanner reports clean: unknown, not 0.
+  if ! grep -q '"purl"' "$tmp"; then
+    rm -f "$tmp"
+    echo "[sluice] ${E_YEL}scan did not run${E_RST} - the SBOM has no components (the image inventory could not be read)." >&2
+    return 4
+  fi
   # C3: report-only (no --fail-on) prints the bare scanner table with nothing signalling it did NOT gate;
   # frame it on stderr (exit 0 regardless; --fail-on <sev> turns it into a gate). --json stays a clean passthrough.
   if [ -z "$failon" ] && [ "$json" = 0 ]; then

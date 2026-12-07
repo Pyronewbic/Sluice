@@ -79,6 +79,10 @@ sluice lock --scan
 sluice lock --scan --fail-on high   # gate: exits 3 on a finding at high or above
 ```
 
+What it can see is what the SBOM lists: packages by ecosystem. A Go or Rust binary installed as one
+apk (`gh`, for instance) is one component, so CVEs in the modules vendored inside it are invisible to
+this gate; an empty SBOM (the inventory could not be read) exits `4`, never `0`.
+
 Severities: `negligible|low|medium|high|critical`. Report-only by default (exits 0 regardless and
 says so on stderr); `--fail-on <sev>` turns it into a gate.
 
