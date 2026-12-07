@@ -39,7 +39,10 @@ teardown_file() {
   run "$ENG" inspect sluice-sectest-mntset --format '{{json .Mounts}}'
   refute_output --partial "docker.sock"
 
-  # Exactly one bind mount, and it is project-dir -> project-dir (nothing else host-visible).
-  run "$ENG" inspect sluice-sectest-mntset --format '{{range .Mounts}}{{if eq .Type "bind"}}{{.Source}}={{.Destination}}{{println}}{{end}}{{end}}'
-  assert_output "$WORK/mntset=$WORK/mntset"
+  # The project dir is the only host DIRECTORY bound in; the one other bind is its own sluice.config.sh,
+  # read-only over itself so the box cannot plant a line the host later sources. Nothing else host-visible.
+  run "$ENG" inspect sluice-sectest-mntset --format '{{range .Mounts}}{{if eq .Type "bind"}}{{.Source}}={{.Destination}} rw={{.RW}}{{println}}{{end}}{{end}}'
+  assert_line "$WORK/mntset=$WORK/mntset rw=true"
+  assert_line "$WORK/mntset/sluice.config.sh=$WORK/mntset/sluice.config.sh rw=false"
+  [ "${#lines[@]}" -eq 2 ]
 }

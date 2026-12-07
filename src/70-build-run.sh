@@ -224,7 +224,10 @@ box_owner_guard() {
   op="$(cd "$owner" 2>/dev/null && pwd -P)" || return 0
   pp="$(cd "$PROJECT_DIR" && pwd -P)"
   [ "$op" = "$pp" ] && return 0
-  die "box $tag belongs to $(_tilde "$owner"), not $(_tilde "$PROJECT_DIR") (both dirs are named '$(basename "$PROJECT_DIR")') - set SLUICE_NAME=\"<unique>\" in this project's sluice.config.sh"
+  local why
+  why="both dirs are named '${PROJECT_DIR##*/}'"
+  [ -n "${SLUICE_NAME:-}" ] && why="both configs set SLUICE_NAME=\"$SLUICE_NAME\""
+  die "box $tag belongs to $(_tilde "$owner"), not $(_tilde "$PROJECT_DIR") ($why) - give this project a unique SLUICE_NAME in its sluice.config.sh"
 }
 
 maybe_build() {

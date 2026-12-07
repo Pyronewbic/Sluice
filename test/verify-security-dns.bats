@@ -13,7 +13,7 @@ setup_file() {
   # discoverability tests below.
   ( cd "$WORK/dns" && "$SLUICE" run curl -s --max-time 8 -o /dev/null https://pypi.org ) >/dev/null 2>&1 || true
 }
-teardown_file() { destroy_box dns dns; }
+teardown_file() { destroy_box dns dns; destroy_box dns-open dns-open; }
 
 @test "dns: box image built" {
   run "$ENG" image inspect sluice-sectest-dns
@@ -67,9 +67,9 @@ teardown_file() { destroy_box dns dns; }
 
 @test "dns: SLUICE_DNS_OPEN=1 restores forward-all resolution (opt-in)" {
   mkdir -p "$WORK/dns-open"
-  printf 'SLUICE_NAME="sectest-dns"\nSLUICE_DNS_OPEN=1\nSLUICE_RUN_CMD="bash"\n' > "$WORK/dns-open/sluice.config.sh"
-  ( cd "$WORK/dns-open" && "$SLUICE" run true ) >/dev/null 2>&1   # rebuild (config changed) + up
-  run "$ENG" exec --user sluice sluice-sectest-dns sh -c \
+  printf 'SLUICE_NAME="sectest-dns-open"\nSLUICE_DNS_OPEN=1\nSLUICE_RUN_CMD="bash"\n' > "$WORK/dns-open/sluice.config.sh"
+  ( cd "$WORK/dns-open" && "$SLUICE" run true ) >/dev/null 2>&1   # its own box (another project may not reuse a live box name)
+  run "$ENG" exec --user sluice sluice-sectest-dns-open sh -c \
     'dig +short +time=4 +tries=2 A example.com 2>/dev/null | grep -E "^[0-9]+[.][0-9]+[.][0-9]+[.][0-9]+$" | head -1'
   assert_output --regexp '[0-9]+[.][0-9]+[.][0-9]+[.][0-9]+'
   refute_output --partial "192.0.2.1"

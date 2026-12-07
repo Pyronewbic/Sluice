@@ -25,7 +25,7 @@ teardown_file() { drop_box sluice-sectest-state "$WORK/state" "$STORE"; }   # nu
 
 @test "state-dirs: an absolute path is rejected (die)" {
   mkdir -p "$WORK/state-bad"
-  printf 'SLUICE_NAME="sectest-state"\nSLUICE_STATE_DIRS="/etc"\nSLUICE_RUN_CMD="bash"\n' > "$WORK/state-bad/sluice.config.sh"
+  printf 'SLUICE_NAME="sectest-state-bad"\nSLUICE_STATE_DIRS="/etc"\nSLUICE_RUN_CMD="bash"\n' > "$WORK/state-bad/sluice.config.sh"
   run bash -c "cd '$WORK/state-bad' && '$SLUICE' run true"
   assert_failure
 }
