@@ -15,8 +15,11 @@ SLUICE_SECCOMP=browser    # enforce, minus what a browser sandbox needs
 SLUICE_SECCOMP=audit      # log-only, enforce nothing
 ```
 
-- `hardened` ([core/seccomp.json](../core/seccomp.json)) - a denylist that is a strict superset of
-  the engine's default deny set, so it is never weaker than the profile it replaces. On top of
+- `hardened` ([core/seccomp.json](../core/seccomp.json)) - a denylist covering everything the
+  engine's default profile denies the sandboxed (uid 1000, capability-free) workload, including
+  `io_uring` and the default's `socket()` address-family list (`AF_VSOCK`, `AF_ALG`, ...); the
+  capability-gated calls the default allows only with a capability stay denied by the dropped
+  capabilities. Checked against moby's default.json; the seccomp security suite probes it. On top of
   that default it blocks in-box namespace creation (`unshare`, `clone(CLONE_NEWUSER)`, `clone3`),
   tracing (`ptrace`, `bpf`, `perf_event_open`), key material, the mount API, modules, kexec/swap,
   and non-cap-gated exploitation primitives (`userfaultfd`, the ASLR-disable `personality` path).

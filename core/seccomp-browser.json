@@ -40,6 +40,133 @@
       "args": [
         { "index": 0, "value": 262144, "valueTwo": 262144, "op": "SCMP_CMP_MASKED_EQ" }
       ]
+    },
+    {
+      "_comment": "io_uring is outside the engine default's allowlist (a long run of kernel LPEs). Without this rule the allow-by-default profile permits it and is weaker than the default it replaces.",
+      "names": ["io_uring_setup", "io_uring_enter", "io_uring_register"],
+      "action": "SCMP_ACT_ERRNO",
+      "errnoRet": 1
+    },
+    {
+      "_comment": "socket() address families the engine default does not allow. AF_VSOCK (40) reaches the VM host on VM-backed engines (Docker Desktop, Colima, Kata) and iptables never sees it; AF_ALG, AF_DECnet, AF_IRDA etc are dormant kernel surface. One rule per family (seccomp ORs rules for the same syscall); EPERM, not the kernel's EAFNOSUPPORT, so a test can tell seccomp refused it.",
+      "names": ["socket"],
+      "action": "SCMP_ACT_ERRNO",
+      "errnoRet": 1,
+      "args": [
+        { "index": 0, "value": 46, "op": "SCMP_CMP_GE" }
+      ]
+    },
+    {
+      "names": ["socket"],
+      "action": "SCMP_ACT_ERRNO",
+      "errnoRet": 1,
+      "args": [
+        { "index": 0, "value": 3, "op": "SCMP_CMP_EQ" }
+      ]
+    },
+    {
+      "names": ["socket"],
+      "action": "SCMP_ACT_ERRNO",
+      "errnoRet": 1,
+      "args": [
+        { "index": 0, "value": 4, "op": "SCMP_CMP_EQ" }
+      ]
+    },
+    {
+      "names": ["socket"],
+      "action": "SCMP_ACT_ERRNO",
+      "errnoRet": 1,
+      "args": [
+        { "index": 0, "value": 5, "op": "SCMP_CMP_EQ" }
+      ]
+    },
+    {
+      "names": ["socket"],
+      "action": "SCMP_ACT_ERRNO",
+      "errnoRet": 1,
+      "args": [
+        { "index": 0, "value": 6, "op": "SCMP_CMP_EQ" }
+      ]
+    },
+    {
+      "names": ["socket"],
+      "action": "SCMP_ACT_ERRNO",
+      "errnoRet": 1,
+      "args": [
+        { "index": 0, "value": 11, "op": "SCMP_CMP_EQ" }
+      ]
+    },
+    {
+      "names": ["socket"],
+      "action": "SCMP_ACT_ERRNO",
+      "errnoRet": 1,
+      "args": [
+        { "index": 0, "value": 12, "op": "SCMP_CMP_EQ" }
+      ]
+    },
+    {
+      "names": ["socket"],
+      "action": "SCMP_ACT_ERRNO",
+      "errnoRet": 1,
+      "args": [
+        { "index": 0, "value": 19, "op": "SCMP_CMP_EQ" }
+      ]
+    },
+    {
+      "names": ["socket"],
+      "action": "SCMP_ACT_ERRNO",
+      "errnoRet": 1,
+      "args": [
+        { "index": 0, "value": 20, "op": "SCMP_CMP_EQ" }
+      ]
+    },
+    {
+      "names": ["socket"],
+      "action": "SCMP_ACT_ERRNO",
+      "errnoRet": 1,
+      "args": [
+        { "index": 0, "value": 23, "op": "SCMP_CMP_EQ" }
+      ]
+    },
+    {
+      "names": ["socket"],
+      "action": "SCMP_ACT_ERRNO",
+      "errnoRet": 1,
+      "args": [
+        { "index": 0, "value": 25, "op": "SCMP_CMP_EQ" }
+      ]
+    },
+    {
+      "names": ["socket"],
+      "action": "SCMP_ACT_ERRNO",
+      "errnoRet": 1,
+      "args": [
+        { "index": 0, "value": 34, "op": "SCMP_CMP_EQ" }
+      ]
+    },
+    {
+      "names": ["socket"],
+      "action": "SCMP_ACT_ERRNO",
+      "errnoRet": 1,
+      "args": [
+        { "index": 0, "value": 37, "op": "SCMP_CMP_EQ" }
+      ]
+    },
+    {
+      "names": ["socket"],
+      "action": "SCMP_ACT_ERRNO",
+      "errnoRet": 1,
+      "args": [
+        { "index": 0, "value": 38, "op": "SCMP_CMP_EQ" }
+      ]
+    },
+    {
+      "names": ["socket"],
+      "action": "SCMP_ACT_ERRNO",
+      "errnoRet": 1,
+      "args": [
+        { "index": 0, "value": 40, "op": "SCMP_CMP_EQ" }
+      ]
     }
   ]
 }

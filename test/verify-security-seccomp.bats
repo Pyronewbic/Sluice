@@ -8,7 +8,8 @@ load test_helper/common
 setup_file() {
   export WORK; WORK="$(mktemp -d)"; mkdir -p "$WORK/sc"
   # util-linux-misc ships /usr/bin/unshare (the real syscall vector under test).
-  printf 'SLUICE_NAME="sectest-seccomp"\nSLUICE_EXTRA_PKGS="util-linux-misc"\nSLUICE_RUN_CMD="bash"\n' > "$WORK/sc/sluice.config.sh"
+  # python-3 is the syscall probe for io_uring / socket families (ctypes + socket, no compiler needed).
+  printf 'SLUICE_NAME="sectest-seccomp"\nSLUICE_EXTRA_PKGS="util-linux-misc python-3"\nSLUICE_RUN_CMD="bash"\n' > "$WORK/sc/sluice.config.sh"
   ( cd "$WORK/sc" && SLUICE_SECCOMP=hardened "$SLUICE" run true ) >/dev/null 2>&1 || true
 }
 
@@ -71,4 +72,26 @@ teardown_file() { destroy_box seccomp sc; }
   ( cd "$WORK/sc" && "$SLUICE" run true ) >/dev/null 2>&1 || true
   run "$ENG" inspect sluice-sectest-seccomp --format '{{.HostConfig.SecurityOpt}}'
   refute_output --partial "seccomp="
+}
+
+# The hardened profile replaces the engine default, so anything the default denies must stay denied.
+# io_uring and AF_VSOCK were the gaps: the rules return EPERM, which the kernel never does for these
+# calls (it says EFAULT / EAFNOSUPPORT), so a missing kernel module cannot pass this. AF_INET is the
+# control that the probe itself works.
+_sc_probe() {
+  "$ENG" exec --user sluice sluice-sectest-seccomp python3 -c '
+import ctypes,os,socket
+libc=ctypes.CDLL(None, use_errno=True)
+r=libc.syscall(425,1,0); print("io_uring", "ok" if r>=0 else ctypes.get_errno())
+for f in (40, 2):
+    try: socket.socket(f, socket.SOCK_STREAM).close(); print("af%d ok" % f)
+    except OSError as e: print("af%d %d" % (f, e.errno))'
+}
+
+@test "seccomp: hardened denies io_uring and AF_VSOCK like the engine default (EPERM), AF_INET still works" {
+  run _sc_probe
+  assert_success
+  assert_line "io_uring 1"
+  assert_line "af40 1"
+  assert_line "af2 ok"
 }
