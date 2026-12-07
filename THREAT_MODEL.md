@@ -103,6 +103,10 @@ The guarantees below hold only while these do:
 - **Inbound exposure of published ports** -> `SLUICE_PORTS` publishes on host loopback only
   (`127.0.0.1`), so only host-local processes can reach the app - never the LAN; the in-box
   firewall opens a matching inbound ACCEPT for just those ports.
+- **Host code execution via sluice's own files** -> the host sources `sluice.config.sh` on every
+  command, so a line the box wrote into it would run outside the sandbox. Every `sluice.config.sh`,
+  `sluice.lock` and `sluice.pin` already in the project is bind-mounted **read-only** into the box,
+  and overlay `sluice apply` never writes them back (see item 7 for what this does not cover).
 - **Reading/altering the rest of your machine** -> only the project dir (and its git
   common dir, for worktrees) is mounted. Nothing else is visible by default; `SLUICE_MOUNTS`,
   `SLUICE_STATE_DIRS`, and `SLUICE_OVERLAY_DIRS` add only what the config author lists. The git
@@ -245,7 +249,14 @@ The guarantees below hold only while these do:
    never cost you an untouched host file.
 6. **Whatever `SLUICE_PRELAUNCH` does.** It runs on the **host** and is fully trusted - a
    malicious config is out of scope (you author it).
-7. **Host-side Claude/editor hooks, side channels, timing.** Not addressed.
+7. **Files a host tool later executes, side channels, timing.** sluice protects the files *it* runs:
+   every `sluice.config.sh`, `sluice.lock` and `sluice.pin` already in the project is read-only in
+   the box, and `sluice apply` never writes them back. It does **not** protect what other host tools
+   execute from a writable project: `.git/hooks`, `.git/config` (`core.fsmonitor`, `core.hooksPath`,
+   aliases), editor task and interpreter files, a `Makefile`, or a **new** `sluice.config.sh` the box
+   creates in a subdirectory (sourced if you later run `sluice` from there). A box can plant any of
+   these and wait for you to run the tool. Use `SLUICE_WORKSPACE=overlay` and review `sluice diff`
+   before `apply`, or inspect those paths before running host tools in the project.
 8. **Persisted state on the host.** `SLUICE_STATE_DIRS` (the agent presets use it) bind-mounts
    the agent's home subdirs to `~/.local/state/sluice/<project>/` - outside the project tree and
    kept across runs. The sandboxed agent reads/writes it (its own config/sessions and any tokens

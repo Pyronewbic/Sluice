@@ -431,6 +431,16 @@ start() {
                -e "SLUICE_WORKDIR=$PROJECT_DIR" -e SLUICE_WORKSPACE=overlay)
   else
     run_args+=(-v "$PROJECT_DIR":"$PROJECT_DIR" -e "SLUICE_WORKDIR=$PROJECT_DIR")
+    # The host sources sluice.config.sh on every sluice command, so a line the box appends to one would
+    # run on the host. Bind every copy in the project (and its lock/pin) read-only over itself.
+    local _hf
+    while IFS= read -r _hf; do
+      [ -n "$_hf" ] || continue
+      case "$_hf" in *:*) die "can't protect $_hf from the box (':' in its path) - rename the directory" ;; esac
+      run_args+=(-v "$_hf:$_hf:ro")
+    done <<EOF
+$(_host_trusted_files)
+EOF
   fi
 
   # git worktree: also mount the common dir (when outside the project) so refs resolve + write. Skipped
@@ -571,6 +581,13 @@ workspace_counts() {
   ' _ "$PROJECT_DIR" 2>/dev/null || echo "0 0 0"
 }
 
+# Files the host executes or trusts that live in the project: every sluice.config.sh (sourced by the
+# launcher), sluice.lock and sluice.pin. .git and node_modules are pruned; depth-bounded for big repos.
+_host_trusted_files() {
+  find "$PROJECT_DIR" -maxdepth 4 \( -name .git -o -name node_modules \) -prune -o \
+    -type f \( -name sluice.config.sh -o -name sluice.lock -o -name sluice.pin \) -print 2>/dev/null || true
+}
+
 # `sluice diff`: a unified diff of the working copy vs the protected original (.git excluded for signal).
 cmd_workspace_diff() {
   workspace_is_overlay || die "sluice diff needs SLUICE_WORKSPACE=overlay (the protected-copy workspace)"
@@ -605,7 +622,9 @@ EOF
   # Adds + modifications: tar the working copy over the host repo. Surface failures (no 2>/dev/null,
   # check the pipe status) instead of printing a false 'applied'. Masked files are empty binds in the
   # box, so EXCLUDE every mask match or the write-back truncates the host's real secret to 0 bytes.
-  local -a _tex=(); local _mp
+  # Never write back a file the host sources or trusts: a box-edited sluice.config.sh would run on the
+  # host at the next sluice command. (busybox tar matches a bare --exclude name at any depth.)
+  local -a _tex=(--exclude=sluice.config.sh --exclude=sluice.lock --exclude=sluice.pin); local _mp
   while IFS= read -r _mp; do [ -n "$_mp" ] && _tex+=(--exclude="./$_mp"); done <<EOF
 $(mask_matches 2>/dev/null || true)
 EOF
@@ -628,6 +647,9 @@ EOF
     applied_del=0
   fi
   echo "[sluice] applied $a added, $m modified, $applied_del deleted to $PROJECT_DIR."
+  local _held
+  _held="$(_root_exec "$container" sh -c 'cd "$1" && find . \( -name .git -o -name node_modules \) -prune -o -type f \( -name sluice.config.sh -o -name sluice.lock -o -name sluice.pin \) -print | while IFS= read -r f; do cmp -s "$f" "/mnt/sluice-orig/$f" || printf " %s" "${f#./}"; done' _ "$PROJECT_DIR" 2>/dev/null || true)"
+  [ -z "$_held" ] || echo "[sluice] ${E_YEL}not applied${E_RST} (the host runs or trusts these, so they are never written back from the box):$(_term_esc "$_held")" >&2
 }
 
 # After a run-default session, print an egress receipt: hosts the box reached (hit counts, most-hit
