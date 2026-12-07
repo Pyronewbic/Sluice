@@ -219,3 +219,12 @@ _sha256_file() {
   [ "$(printf '%s\n' "$all" | sort -u | wc -l | tr -d ' ')" = 1 ] || { echo "regexp drift:"; printf '%s\n' "$all" | sort -u; return 1; }
   printf '%s\n' "$all" | head -1 | grep -qF 'refs/heads/main$' || { echo "regexp does not accept the main signing ref"; return 1; }
 }
+
+# A floating runner label moves under the required checks with no commit (ubuntu-latest -> 26.04 broke
+# the box in late 2026). Every job must name its image; the positive control proves jobs were scanned.
+@test "supplychain: every workflow job pins its runner image (no *-latest label)" {
+  run grep -hE '^[[:space:]]*runs-on:' "$ROOT"/.github/workflows/*.yml
+  assert_success
+  assert_output --partial "ubuntu-24.04"
+  refute_output --regexp 'runs-on:[[:space:]]*[a-z]+-latest'
+}
