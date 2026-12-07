@@ -10,7 +10,7 @@ on:
     inputs:
       agents:
         description: "space-separated agents to verify"
-        default: "claude codex gemini aider cursor opencode amp qwen crush"   # all 9 presets
+        default: "claude codex gemini aider cursor opencode amp qwen crush"   # every shipped preset
 
 permissions:
   contents: read   # least privilege; auth round-trips read repo secrets via env, not the token
