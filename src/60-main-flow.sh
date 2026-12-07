@@ -193,8 +193,12 @@ if ! PROJECT_CONFIG="$(find_config)"; then
   if [ -n "$SLUICE_BOX_TARGET" ]; then
     container="$SLUICE_BOX_IMAGE"; tag="$SLUICE_BOX_IMAGE"
     case "${1:-run-default}" in
-      stop) "$RUNNER" rm -f -v "$container" >/dev/null 2>&1 || true; echo "[sluice] $container stopped"; exit 0 ;;
-      rm)   "$RUNNER" rm -f -v "$container" >/dev/null 2>&1 || true; "$ENGINE" rmi -f "$tag" >/dev/null 2>&1 || true; remove_box_volumes "$container" >/dev/null; echo "[sluice] removed $container (container + image + overlay volumes)"; exit 0 ;;
+      stop) _rc=0; remove_container || _rc=$?
+            case "$_rc" in 0) echo "[sluice] $container stopped" ;; 2) echo "[sluice] no container $container - nothing to stop" ;; *) die "could not remove $container" ;; esac
+            exit 0 ;;
+      rm)   _rc=0; remove_container || _rc=$?; [ "$_rc" != 1 ] || die "could not remove $container"
+            "$ENGINE" rmi -f "$tag" >/dev/null 2>&1 || true; remove_box_volumes "$container" >/dev/null
+            echo "[sluice] removed $container (container + image + overlay volumes)"; exit 0 ;;
       *)    die "box '$SLUICE_BOX_SLUG' is an orphan (project dir ${BOX_PROJECT:-?} is gone) - 'sluice -b $SLUICE_BOX_SLUG rm' to remove it" ;;
     esac
   fi

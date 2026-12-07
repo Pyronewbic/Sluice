@@ -3411,8 +3411,12 @@ if ! PROJECT_CONFIG="$(find_config)"; then
   if [ -n "$SLUICE_BOX_TARGET" ]; then
     container="$SLUICE_BOX_IMAGE"; tag="$SLUICE_BOX_IMAGE"
     case "${1:-run-default}" in
-      stop) "$RUNNER" rm -f -v "$container" >/dev/null 2>&1 || true; echo "[sluice] $container stopped"; exit 0 ;;
-      rm)   "$RUNNER" rm -f -v "$container" >/dev/null 2>&1 || true; "$ENGINE" rmi -f "$tag" >/dev/null 2>&1 || true; remove_box_volumes "$container" >/dev/null; echo "[sluice] removed $container (container + image + overlay volumes)"; exit 0 ;;
+      stop) _rc=0; remove_container || _rc=$?
+            case "$_rc" in 0) echo "[sluice] $container stopped" ;; 2) echo "[sluice] no container $container - nothing to stop" ;; *) die "could not remove $container" ;; esac
+            exit 0 ;;
+      rm)   _rc=0; remove_container || _rc=$?; [ "$_rc" != 1 ] || die "could not remove $container"
+            "$ENGINE" rmi -f "$tag" >/dev/null 2>&1 || true; remove_box_volumes "$container" >/dev/null
+            echo "[sluice] removed $container (container + image + overlay volumes)"; exit 0 ;;
       *)    die "box '$SLUICE_BOX_SLUG' is an orphan (project dir ${BOX_PROJECT:-?} is gone) - 'sluice -b $SLUICE_BOX_SLUG rm' to remove it" ;;
     esac
   fi
@@ -3726,6 +3730,34 @@ resolve_base_digest() {
   esac
 }
 
+# An overlay box's container carries its working copy (an anonymous volume that rm -v deletes): the
+# agent's unapplied work. Refuse to remove it unless that copy is provably unchanged or SLUICE_YES=1
+# says discard. "Cannot check" (stopped box, failed exec) counts as changed: workspace_counts reads 0
+# on failure, so it is trusted only once the exec path is proven to work.
+overlay_guard() {
+  workspace_is_overlay || return 0
+  [ "${SLUICE_YES:-}" = 1 ] && return 0
+  "$RUNNER" container inspect "$container" >/dev/null 2>&1 || return 0
+  local a=0 m=0 d=0 counts
+  if running && _audit_readable; then
+    counts="$(workspace_counts)"
+    read -r a m d <<EOF
+$counts
+EOF
+    case "$a$m$d" in ''|*[!0-9]*) a=1 ;; esac
+    [ "$((a + m + d))" -eq 0 ] && return 0
+    die "$container has unapplied overlay changes (+$a ~$m -$d) that removing it would delete - run 'sluice diff' / 'sluice apply' first, or SLUICE_YES=1 to discard them"
+  fi
+  die "$container is an overlay box whose working copy can't be checked for unapplied changes (not running, or exec failing) - '$RUNNER start $container' then 'sluice diff', or SLUICE_YES=1 to discard it"
+}
+
+# Remove this box's container. rc 0 removed, 2 there was none, 1 the engine refused.
+remove_container() {
+  "$RUNNER" container inspect "$container" >/dev/null 2>&1 || return 2
+  overlay_guard
+  "$RUNNER" rm -f -v "$container" >/dev/null 2>&1 || return 1
+}
+
 # First sluice.pin package entry whose name or version is empty, starts with '-' (an option to the
 # package manager) or has a byte outside the coordinate charset (a URL, a VCS spec, shell). Mirrors
 # core/replay.sh, which refuses the same entries in-box; this refuses them before any build starts.
@@ -3743,6 +3775,7 @@ _pin_bad_entry() {
 }
 
 build() {
+  overlay_guard   # a rebuild replaces the container; refuse up front, not after building the image
   # Resolve + verify the base BEFORE assembling the context: a resolution or verification die must
   # leave no mktemp dir (holding a copy of the user's config) behind. In pin mode the FROM is the
   # pinned digest, so verify THAT, not the live tag - the pin is already a @sha256 ref, so no pull
@@ -3838,7 +3871,9 @@ build() {
     fi
     echo "[sluice] ${E_GRN}pinned build verified${E_RST}: inventory matches sluice.lock" >&2
   fi
-  "$RUNNER" rm -f -v "$container" >/dev/null 2>&1 || true   # rebuilt image -> fresh container
+  # rebuilt image -> fresh container. Re-guarded: the session may have written files during the build.
+  local _rc=0; remove_container || _rc=$?
+  [ "$_rc" != 1 ] || die "could not remove the old $container - see: $RUNNER rm -f $container"
   runtime_sync_image force
 }
 
@@ -3935,7 +3970,8 @@ _validated_git_common_dir() {
 
 # start: run the idle container (firewall comes up in the entrypoint)
 start() {
-  "$RUNNER" rm -f -v "$container" >/dev/null 2>&1 || true
+  local _rc=0; remove_container || _rc=$?
+  [ "$_rc" != 1 ] || die "could not remove the old $container - see: $RUNNER rm -f $container"
 
   # Credential hook (no-op if this invocation already ran it) - staged mounts need it before create.
   run_prelaunch
@@ -4681,12 +4717,26 @@ case "${1:-run-default}" in
   diff)    cmd_workspace_diff; exit $? ;;
   apply)   cmd_workspace_apply; exit $? ;;
   rebuild) build; start; exit 0 ;;
-  stop)    "$RUNNER" rm -f -v "$container" >/dev/null 2>&1 || true; echo "[sluice] $container removed (image kept - 'sluice' recreates it)"; exit 0 ;;
+  stop)
+    _rc=0; remove_container || _rc=$?
+    case "$_rc" in
+      0) echo "[sluice] $container removed (image kept - 'sluice' recreates it)" ;;
+      2) echo "[sluice] no container $container - nothing to stop" ;;
+      *) die "could not remove $container - see: $RUNNER rm -f $container" ;;
+    esac
+    exit 0 ;;
   rm)
-    "$RUNNER" rm -f -v "$container" >/dev/null 2>&1 || true; "$ENGINE" rmi -f "$tag" >/dev/null 2>&1 || true
+    _rc=0; remove_container || _rc=$?
+    [ "$_rc" != 1 ] || die "could not remove $container - see: $RUNNER rm -f $container"
+    _parts=""; [ "$_rc" = 0 ] && _parts="container"
+    if "$ENGINE" image inspect "$tag" >/dev/null 2>&1; then
+      "$ENGINE" rmi -f "$tag" >/dev/null 2>&1 || die "could not remove image $tag - see: $ENGINE rmi $tag"
+      _parts="${_parts:+$_parts + }image"
+    fi
     _nov="$(remove_box_volumes "$container")"   # SLUICE_OVERLAY_DIRS volumes ride the box's lifecycle
     _ovmsg=""; [ "${_nov:-0}" -gt 0 ] && _ovmsg=" + $_nov overlay volume(s) (box-only contents, e.g. a built node_modules, are gone)"
-    echo "[sluice] removed $container (container + image$_ovmsg)"
+    if [ -n "$_parts" ]; then echo "[sluice] removed $container ($_parts$_ovmsg)"
+    else echo "[sluice] no container or image for $container - nothing to remove${_ovmsg:+ (removed$_ovmsg)}"; fi
     # Persisted state dirs (agent sessions/auth) live in a host store and SURVIVE rm by default.
     # SLUICE_RM_PURGE_STATE=1 also deletes them (best-effort: box-chowned files may resist on Linux).
     _store="${XDG_STATE_HOME:-$HOME/.local/state}/sluice/$slug"

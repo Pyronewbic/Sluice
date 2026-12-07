@@ -3,12 +3,26 @@ case "${1:-run-default}" in
   diff)    cmd_workspace_diff; exit $? ;;
   apply)   cmd_workspace_apply; exit $? ;;
   rebuild) build; start; exit 0 ;;
-  stop)    "$RUNNER" rm -f -v "$container" >/dev/null 2>&1 || true; echo "[sluice] $container removed (image kept - 'sluice' recreates it)"; exit 0 ;;
+  stop)
+    _rc=0; remove_container || _rc=$?
+    case "$_rc" in
+      0) echo "[sluice] $container removed (image kept - 'sluice' recreates it)" ;;
+      2) echo "[sluice] no container $container - nothing to stop" ;;
+      *) die "could not remove $container - see: $RUNNER rm -f $container" ;;
+    esac
+    exit 0 ;;
   rm)
-    "$RUNNER" rm -f -v "$container" >/dev/null 2>&1 || true; "$ENGINE" rmi -f "$tag" >/dev/null 2>&1 || true
+    _rc=0; remove_container || _rc=$?
+    [ "$_rc" != 1 ] || die "could not remove $container - see: $RUNNER rm -f $container"
+    _parts=""; [ "$_rc" = 0 ] && _parts="container"
+    if "$ENGINE" image inspect "$tag" >/dev/null 2>&1; then
+      "$ENGINE" rmi -f "$tag" >/dev/null 2>&1 || die "could not remove image $tag - see: $ENGINE rmi $tag"
+      _parts="${_parts:+$_parts + }image"
+    fi
     _nov="$(remove_box_volumes "$container")"   # SLUICE_OVERLAY_DIRS volumes ride the box's lifecycle
     _ovmsg=""; [ "${_nov:-0}" -gt 0 ] && _ovmsg=" + $_nov overlay volume(s) (box-only contents, e.g. a built node_modules, are gone)"
-    echo "[sluice] removed $container (container + image$_ovmsg)"
+    if [ -n "$_parts" ]; then echo "[sluice] removed $container ($_parts$_ovmsg)"
+    else echo "[sluice] no container or image for $container - nothing to remove${_ovmsg:+ (removed$_ovmsg)}"; fi
     # Persisted state dirs (agent sessions/auth) live in a host store and SURVIVE rm by default.
     # SLUICE_RM_PURGE_STATE=1 also deletes them (best-effort: box-chowned files may resist on Linux).
     _store="${XDG_STATE_HOME:-$HOME/.local/state}/sluice/$slug"
