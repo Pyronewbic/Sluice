@@ -57,3 +57,15 @@ _calls() { wc -l < "$BATS_TEST_TMPDIR/calls" | tr -d ' '; }
   assert_output "READY"
   [ "$(_calls)" -eq 1 ]
 }
+
+# running() decides whether `sluice` recreates the box. Piping ps into grep -q under pipefail can SIGPIPE
+# ps after the match and report a running box as stopped; running() captures first.
+@test "running: a box listed first in megabytes of ps output still reads as running under pipefail" {
+  local t="$BATS_TEST_TMPDIR/r.sh"
+  { echo 'set -euo pipefail'; echo 'RUNNER=fake; container=sluice-t'
+    echo 'fake() { echo sluice-t; head -c 2000000 /dev/zero | tr "\0" x; echo; }'
+    sed -n '/^running()/p' "$ROOT/bin/sluice"
+    echo 'n=0; for i in 1 2 3 4 5; do running && n=$((n+1)); done; echo "running $n/5"'; } > "$t"
+  run bash "$t"
+  assert_output "running 5/5"
+}

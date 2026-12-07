@@ -50,7 +50,9 @@ config_hash() {
 
 # ps-filter (not `inspect .State.Running`) so it works on both docker and nerdctl - nerdctl's native
 # inspect has no docker-style .State key. grep -qx pins the exact name (not the -audit sibling).
-running() { "$RUNNER" ps --filter "name=$container" --filter status=running --format '{{.Names}}' 2>/dev/null | grep -qx "$container"; }
+# Captured, not piped into grep -q: under pipefail an early grep exit can SIGPIPE ps and read a running
+# box as stopped, and a "stopped" box gets recreated.
+running() { local n; n="$("$RUNNER" ps --filter "name=$container" --filter status=running --format '{{.Names}}' 2>/dev/null)" || return 1; grep -qx -- "$container" <<<"$n"; }
 
 # True when the HOST enforces SELinux (Fedora/RHEL/CentOS default). On such a host a bind mount is
 # inaccessible to the box without a label, so sluice runs it label=disable (see the run paths).
