@@ -407,7 +407,7 @@ start() {
   # Pass the live allowlist at runtime (wins over the baked copy) so an edit (e.g. `sluice learn`) needs
   # no rebuild. Always set, even empty: a removed host takes effect, and the entrypoint can tell it's
   # sluice-launched, not a bare `docker run`.
-  run_args+=(-e "SLUICE_RUNTIME_ALLOW=${SLUICE_ALLOW_DOMAINS:-}")
+  run_args+=(-e "SLUICE_RUNTIME_ALLOW=${SLUICE_ALLOW_DOMAINS:-}" -e "SLUICE_BASE_HOSTS=${SLUICE_BASE_HOSTS-$(base_domains)}")
 
   # Scoped TLS interception (opt-in, default off): SLUICE_BUMP_DOMAINS hosts get decrypted for URL
   # filtering (SLUICE_BUMP_URLS); everything else splices. Passed like the allowlist (live edits, no

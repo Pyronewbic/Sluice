@@ -281,6 +281,7 @@ EOF
   # Clean: apply the effective allowlist (ALLOW_IPS is NOT mutated - the firewall reads the BAKED list,
   # so a host-side drop wouldn't reach a running box; the cap/deny-ip refuse instead, above).
   SLUICE_ALLOW_DOMAINS="$_PEVAL_EFFECTIVE"
+  SLUICE_BASE_HOSTS="$_PEVAL_BASE"
   _POLICY_SRC="$_PEVAL_SRC"; _POLICY_SUMMARY="$_PEVAL_SUMMARY"
   echo "${E_DIM}[sluice]${E_RST} managed egress policy: $(_tilde "$_POLICY_SRC") ($_POLICY_SUMMARY)" >&2
 }

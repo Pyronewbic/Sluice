@@ -3,7 +3,8 @@ derive_names() {
   tag="sluice-$slug"; container="$tag"
 }
 
-# Always-on egress hosts (registries + GitHub); core/entrypoint.sh keeps its own in-container copy.
+# Always-on egress hosts (registries + GitHub). The launcher passes the effective list (minus any a
+# policy denies) as SLUICE_BASE_HOSTS; core/entrypoint.sh keeps a copy only for an older launcher.
 base_domains() { printf '%s' "github.com api.github.com codeload.github.com objects.githubusercontent.com registry.npmjs.org registry.yarnpkg.com"; }
 
 # Public suffixes where the registrable domain sits one label below the last two - common second-level
@@ -393,7 +394,7 @@ arm_receipt() {
 }
 
 # This project's effective egress allowlist: config domains + the always-on base.
-allowed_domains() { printf '%s %s' "${SLUICE_ALLOW_DOMAINS:-}" "$(base_domains)"; }
+allowed_domains() { printf '%s %s' "${SLUICE_ALLOW_DOMAINS:-}" "${SLUICE_BASE_HOSTS-$(base_domains)}"; }
 
 # Concrete launderer anchor hosts for the wildcard-cover check below (the case patterns stay the primary
 # matcher for exact + leading-dot-subdomain entries). Anchors are the launderers a collapsible PARENT

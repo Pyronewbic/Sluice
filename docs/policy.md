@@ -74,6 +74,10 @@ config (and any `sluice learn` edits) - so policy wins:
   the host is simply unreachable. One exception is fatal: a local `allow` **wildcard** that would
   cover a denied host (e.g. `.githubusercontent.com` against `deny gist.githubusercontent.com`)
   **refuses to run** rather than let the wildcard silently re-admit it - narrow it to exact hosts.
+  `deny` also applies to the always-on base hosts (`github.com`, `api.github.com`, the npm and yarn
+  registries, ...), so a box that should not reach GitHub can drop it with a personal
+  `~/.config/sluice/policy.conf` containing `deny github.com`. A base image older than this launcher
+  re-adds them in-box; rebuild to pick up the change.
   Wildcard entries (e.g. `*.s3.amazonaws.com`) are matched **literally**: the effective list is
   computed independently of the invocation directory, so a glob-shaped host is never expanded against
   the working directory's filenames.

@@ -276,6 +276,7 @@ _allow_covers_denied() {
 # on an UNREACHABLE policy URL is correct + shared), NOT mutate SLUICE_ALLOW_DOMAINS, NOT export, NOT
 # echo. Both the run path (apply_policy, die-mode) and doctor (report-only) call it. Outputs:
 #   _PEVAL_EFFECTIVE  effective allowlist = (local + allow) - deny  (the value apply_policy assigns)
+#   _PEVAL_BASE       the always-on base hosts minus any the policy denies
 #   _PEVAL_REFUSALS   newline-separated refusal reasons, in run-path die order (empty = clean)
 #   _PEVAL_RSBASE     1 if require-signed-base (apply_policy exports SLUICE_REQUIRE_SIGNED)
 #   _PEVAL_SRC        policy source label;  _PEVAL_SUMMARY  "N allow, N deny, N forbid"
@@ -342,6 +343,10 @@ EOF
   done
   if [ -n "$conflict" ]; then refusals="$refusals""policy: allowlist wildcard(s)$conflict would re-admit a host the policy denies - narrow them to exact hosts to run under this policy (deny is final)."$'\n'; fi
   _PEVAL_EFFECTIVE="$(printf '%s' "$eff" | awk '{$1=$1};1')"
+  # The always-on base hosts obey a deny too (deny is final); the launcher passes this list to the box.
+  local base_eff=""
+  for h in $(base_domains); do _policy_denied_host "$h" "$deny" || base_eff="$base_eff $h"; done
+  _PEVAL_BASE="${base_eff# }"
   # (4) forbid-laundering: any laundering-capable host left on the EFFECTIVE allowlist (matches the
   # run path, which checks the post-deny list).
   if [ "$launder" = 1 ]; then

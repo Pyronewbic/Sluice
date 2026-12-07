@@ -7,7 +7,7 @@ load test_helper/common
 
 setup_file() {
   export WORK; WORK="$(mktemp -d)"
-  printf 'allow added.example.com\ndeny drop.example.com\n' > "$WORK/policy.conf"
+  printf 'allow added.example.com\ndeny drop.example.com\ndeny codeload.github.com\n' > "$WORK/policy.conf"
   mkdir -p "$WORK/box"
   printf 'SLUICE_NAME="sectest-policy"\nSLUICE_ALLOW_DOMAINS="keep.example.com drop.example.com"\nSLUICE_RUN_CMD="bash"\n' > "$WORK/box/sluice.config.sh"
   ( cd "$WORK/box" && SLUICE_POLICY_URL="file://$WORK/policy.conf" "$SLUICE" run true ) >/dev/null 2>&1 || true
@@ -175,4 +175,13 @@ _polsign() {
   rm -rf "$d"
   assert_success
   assert_output --partial "unreachable"
+}
+
+# The always-on base hosts obey a policy deny too: the denied one is absent from the box's real squid
+# allowlist while the other base hosts stay (the control that the base list was written at all).
+@test "policy: deny removes an always-on base host from the live box allowlist" {
+  run "$ENG" exec sluice-sectest-policy grep -qx codeload.github.com /etc/squid/allowlist.txt
+  assert_failure
+  run "$ENG" exec sluice-sectest-policy grep -qx registry.npmjs.org /etc/squid/allowlist.txt
+  assert_success
 }
