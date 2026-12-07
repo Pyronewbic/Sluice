@@ -469,7 +469,7 @@ assert d['config_error'] is False, d   # valid syntax: the parse check passed
 # doctor must not die on a typo'd SLUICE_RUNTIME - it's the command you run to DIAGNOSE that.
 @test "doctor: a bad SLUICE_RUNTIME warns and still reports (does not die)" {
   printf 'SLUICE_RUN_CMD="bash"\n' > "$WORK/sluice.config.sh"
-  run bash -c "cd '$WORK' && SLUICE_RUNTIME=kat '$SLUICE' doctor"
+  run bash -c "cd '$WORK' && PATH='$(stub_engine_dir):$PATH' SLUICE_RUNTIME=kat '$SLUICE' doctor"
   assert_success
   assert_output --partial "not supported"
 }
@@ -480,7 +480,7 @@ assert d['config_error'] is False, d   # valid syntax: the parse check passed
 # engine) gets the green all-clear; the old code printed NO verdict at all, so this fails against it.
 @test "doctor: a clean config ends with the green all-clear verdict" {
   printf 'SLUICE_RUN_CMD="bash"\n' > "$WORK/sluice.config.sh"
-  run bash -c "cd '$WORK' && '$SLUICE' doctor"
+  run bash -c "cd '$WORK' && PATH='$(stub_engine_dir):$PATH' '$SLUICE' doctor"
   assert_success
   assert_output --partial "ready - no action needed"
 }
@@ -490,7 +490,7 @@ assert d['config_error'] is False, d   # valid syntax: the parse check passed
 @test "doctor: a single warning yields the singular '1 item needs attention' verdict" {
   printf 'SLUICE_RUN_CMD="bash"\n' > "$WORK/sluice.config.sh"
   echo "SECRET=1" > "$WORK/.env"
-  run bash -c "cd '$WORK' && '$SLUICE' doctor"
+  run bash -c "cd '$WORK' && PATH='$(stub_engine_dir):$PATH' '$SLUICE' doctor"
   assert_success
   assert_output --partial "1 item needs attention"
 }
@@ -501,7 +501,7 @@ assert d['config_error'] is False, d   # valid syntax: the parse check passed
   printf 'SLUICE_RUN_CMD="bash"\n' > "$WORK/sluice.config.sh"
   echo "SECRET=1" > "$WORK/.env"
   ln -s /nonexistent/elsewhere "$WORK/dangler"
-  run bash -c "cd '$WORK' && '$SLUICE' doctor"
+  run bash -c "cd '$WORK' && PATH='$(stub_engine_dir):$PATH' '$SLUICE' doctor"
   assert_success
   assert_output --partial "2 items need attention"
 }

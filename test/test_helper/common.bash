@@ -75,3 +75,22 @@ egress_blocked() {
   local d="$1" url="$2"
   ! ( cd "$d" && "$SLUICE" run curl -fsS --max-time 8 -o /dev/null "$url" ) >/dev/null 2>&1
 }
+
+# A stand-in `docker` for tests that need an engine to EXIST but never start a box (doctor's readout, the
+# zero-config scaffold): it answers the version/info probes and reports no images or containers, so those
+# tests behave the same on a host with no engine (macOS CI runners, a bare container). Prints the dir to
+# put first on PATH.
+stub_engine_dir() {
+  local d="$BATS_TEST_TMPDIR/stub-engine"
+  mkdir -p "$d"
+  cat > "$d/docker" <<'STUB'
+#!/bin/sh
+case "$1" in
+  --version) echo "Docker version 0.0.0-stub" ;;
+  info|version|ps|images) exit 0 ;;
+  *) exit 1 ;;
+esac
+STUB
+  chmod +x "$d/docker"
+  printf '%s' "$d"
+}
