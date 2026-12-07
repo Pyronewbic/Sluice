@@ -274,3 +274,13 @@ _mode() {   # $1 event, $2 ref_type, $3 ref -> prints the mode or fails
   run _mode workflow_dispatch branch refs/heads/feature-x;  assert_failure; assert_output --partial "refresh only from main"
   run _mode workflow_dispatch tag refs/tags/v1.0.0;         assert_failure; assert_output --partial "repush a frozen version tag"
 }
+
+# Dependabot bumps the pins it sees; a job added on a branch keeps the old SHA, so one action ends up
+# pinned at two versions. Every action must use a single SHA across all workflows.
+@test "supplychain: each action is pinned to one SHA across every workflow" {
+  run bash -c "grep -hoE 'uses: [^@ ]+@[0-9a-f]{40}' \"$ROOT\"/.github/workflows/*.yml | sort -u | awk '{split(\$2,a,\"@\"); n[a[1]]++} END{for (k in n) if (n[k]>1) print k}'"
+  assert_success
+  assert_output ""
+  run bash -c "grep -hcE 'uses: [^@ ]+@[0-9a-f]{40}' \"$ROOT\"/.github/workflows/*.yml | paste -sd+ - | bc"
+  [ "$output" -gt 10 ]   # control: the scan really saw the pins
+}
