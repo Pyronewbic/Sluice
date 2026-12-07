@@ -407,7 +407,7 @@ EOF
     echo "[sluice] masking $_nmask in-repo path(s) (unreadable in the box) - see 'sluice doctor'" >&2
   fi
 
-  echo "[sluice] starting ephemeral audit container $audit_container ..."
+  echo "[sluice] starting ephemeral audit container $audit_container ..." >&2
   runtime_sync_image
   runtime_run --name "$audit_container" "${run_args[@]}" "$tag" >/dev/null
   wait_ready "$audit_container" || die "audit container failed to come up - see: $RUNNER logs $audit_container"
