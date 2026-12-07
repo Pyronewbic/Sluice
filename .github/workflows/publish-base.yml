@@ -100,14 +100,16 @@ jobs:
         env:
           DIGEST: ${{ steps.candidate.outputs.digest }}
         run: |
+          # Each arch by its own manifest digest with an explicit --platform: against the index digest,
+          # CST asked the engine for a platform the pulled image did not provide (every refresh failed).
           set -euo pipefail
-          docker pull "${IMAGE}@${DIGEST}"
-          container-structure-test test --image "${IMAGE}@${DIGEST}" --config test/structure.yaml
-          arm="$(docker buildx imagetools inspect "${IMAGE}@${DIGEST}" --format '{{json .}}' \
-                 | jq -r '.manifest.manifests[] | select(.platform.architecture=="arm64" and .platform.os=="linux") | .digest')"
-          case "$arm" in sha256:*) ;; *) echo "::error::no arm64 manifest in the pushed index"; exit 1 ;; esac
-          docker pull "${IMAGE}@${arm}"
-          container-structure-test test --image "${IMAGE}@${arm}" --config test/structure.yaml
+          idx="$(docker buildx imagetools inspect "${IMAGE}@${DIGEST}" --format '{{json .}}')"
+          for arch in amd64 arm64; do
+            d="$(printf '%s' "$idx" | jq -r --arg a "$arch" '.manifest.manifests[] | select(.platform.architecture==$a and .platform.os=="linux") | .digest')"
+            case "$d" in sha256:*) ;; *) echo "::error::no $arch manifest in the pushed index"; exit 1 ;; esac
+            docker pull --platform "linux/$arch" "${IMAGE}@${d}"
+            container-structure-test test --platform "linux/$arch" --image "${IMAGE}@${d}" --config test/structure.yaml
+          done
 
       # --- the candidate SBOM: attest predicate + the refresh gate share it. From the pushed amd64 image
       #     (pulled above); the apk/npm set is arch-invariant (only the purl arch qualifier differs). ---
