@@ -157,7 +157,7 @@ the preventive knobs stop bytes mid-flight in the firewall but need `xt_quota` a
 
 How-to and trade-offs: [hardening](hardening.md).
 
-- `SLUICE_SECCOMP` - `hardened` (denylist, strict superset of the engine default),
+- `SLUICE_SECCOMP` - `hardened` (denylist covering the engine default's denies, then stricter),
   `browser` (hardened minus the calls browser engines need for their own sandbox), or
   `audit` (log-only). Unset = the engine's default profile.
 - `SLUICE_READONLY_ROOT` - `=1` makes the rootfs immutable: tmpfs the ephemeral system

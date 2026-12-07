@@ -354,8 +354,9 @@ start() {
     --sysctl net.ipv6.conf.default.disable_ipv6=1)
   [ -n "${SLUICE_MEMORY:-}" ] && run_args+=(--memory "$SLUICE_MEMORY")
   # SLUICE_SECCOMP: opt-in seccomp on top of the dropped caps (unset = the engine's own profile).
-  #   hardened - denylist that is a strict superset of the engine default (adds userfaultfd, the
-  #              ASLR-disable path, ...); breaks browser-engine userns sandboxes.
+  #   hardened - denylist covering everything the engine default denies a capability-free workload
+  #              (io_uring and its socket-family list included), plus userns/ASLR-disable; breaks
+  #              browser-engine userns sandboxes.
   #   browser  - hardened minus the namespace/mount calls Chromium/Playwright need for their own
   #              userns sandbox (ptrace/bpf/modules/userfaultfd/... stay blocked).
   #   audit    - hardened, log-only (SCMP_ACT_LOG): observe what WOULD be blocked, enforce nothing.

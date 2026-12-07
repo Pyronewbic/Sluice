@@ -144,7 +144,8 @@ The guarantees below hold only while these do:
   process has no route to the capabilities or to root. `--pids-limit` (`SLUICE_PIDS_LIMIT`) and optional `--memory` (`SLUICE_MEMORY`) keep a runaway
   agent or build from exhausting the host. An opt-in hardened seccomp profile
   (`SLUICE_SECCOMP=hardened`) additionally errors the in-container namespace-creation / tracing /
-  keyctl / mount syscall class; its denylist is a strict **superset of the engine default**, so it
+  keyctl / mount syscall class; it denies everything the **engine default** denies a capability-free
+  workload (`io_uring` and the default's `socket()` family list, e.g. `AF_VSOCK`, included), so it
   also closes the non-cap-gated primitives the default blocks (`userfaultfd`, the `personality`
   ADDR_NO_RANDOMIZE self-ASLR-disable, `kcmp`). Off by default since blocking userns breaks
   browser-engine sandboxes - `SLUICE_SECCOMP=browser` keeps the hardening but re-allows the
