@@ -16,6 +16,7 @@ setup() {
     /^_policy_denied_host()/,/^}/p
     /^_allow_covers_denied()/,/^}/p
     /^laundering_host()/,/^}/p
+    /^base_domains()/p
     /^policy_evaluate()/,/^}/p
   ' "$ROOT/bin/sluice")"
 }
@@ -189,4 +190,21 @@ _refusals() {
   policy_evaluate
   [ "$_PEVAL_EFFECTIVE" = ".pythonhosted.org pypi.org" ]
   [ -z "$_PEVAL_REFUSALS" ]
+}
+
+# A deny is final for the always-on base hosts too (the opt-out for, e.g., github.com is a local policy).
+@test "policy: a deny removes a base host from the list passed to the box, and only that one" {
+  _policy_raw() { printf '%s\n' 'deny codeload.github.com'; }
+  policy_evaluate
+  case " $_PEVAL_BASE " in *" codeload.github.com "*) false ;; esac
+  case " $_PEVAL_BASE " in *" registry.npmjs.org "*) ;; *) false ;; esac
+  [ "$(printf '%s' "$_PEVAL_BASE" | wc -w | tr -d ' ')" -eq "$(( $(base_domains | wc -w) - 1 ))" ]
+}
+
+# core/entrypoint.sh keeps a fallback copy of the base list for an older launcher; it must not drift.
+@test "policy: the entrypoint's fallback base list equals base_domains()" {
+  local fb
+  fb="$(sed -n 's/.*for d in \${SLUICE_BASE_HOSTS-\([^}]*\)}.*/\1/p' "$ROOT/core/entrypoint.sh")"
+  [ -n "$fb" ]
+  [ "$fb" = "$(base_domains)" ]
 }

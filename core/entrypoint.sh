@@ -41,8 +41,11 @@ drop_doh() {   # stdin = candidate hosts; stdout = those that are NOT a DoH endp
   done
 }
 {
-  printf '%s\n' github.com api.github.com codeload.github.com objects.githubusercontent.com \
-                registry.npmjs.org registry.yarnpkg.com
+  # Base hosts come from the launcher (already minus any a policy denies); this copy only serves an
+  # older launcher that does not pass SLUICE_BASE_HOSTS. Must equal base_domains() (a unit test checks).
+  for d in ${SLUICE_BASE_HOSTS-github.com api.github.com codeload.github.com objects.githubusercontent.com registry.npmjs.org registry.yarnpkg.com}; do
+    printf '%s\n' "$d"
+  done
   for d in ${SLUICE_ALLOW_DOMAINS:-}; do printf '%s\n' "$d"; done
   # Central egress policy hosts (SLUICE_POLICY_URL), fetched + passed by the launcher at run.
   for d in ${SLUICE_POLICY_ALLOW:-}; do printf '%s\n' "$d"; done

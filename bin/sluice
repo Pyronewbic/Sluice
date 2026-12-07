@@ -239,7 +239,8 @@ derive_names() {
   tag="sluice-$slug"; container="$tag"
 }
 
-# Always-on egress hosts (registries + GitHub); core/entrypoint.sh keeps its own in-container copy.
+# Always-on egress hosts (registries + GitHub). The launcher passes the effective list (minus any a
+# policy denies) as SLUICE_BASE_HOSTS; core/entrypoint.sh keeps a copy only for an older launcher.
 base_domains() { printf '%s' "github.com api.github.com codeload.github.com objects.githubusercontent.com registry.npmjs.org registry.yarnpkg.com"; }
 
 # Public suffixes where the registrable domain sits one label below the last two - common second-level
@@ -629,7 +630,7 @@ arm_receipt() {
 }
 
 # This project's effective egress allowlist: config domains + the always-on base.
-allowed_domains() { printf '%s %s' "${SLUICE_ALLOW_DOMAINS:-}" "$(base_domains)"; }
+allowed_domains() { printf '%s %s' "${SLUICE_ALLOW_DOMAINS:-}" "${SLUICE_BASE_HOSTS-$(base_domains)}"; }
 
 # Concrete launderer anchor hosts for the wildcard-cover check below (the case patterns stay the primary
 # matcher for exact + leading-dot-subdomain entries). Anchors are the launderers a collapsible PARENT
@@ -1836,6 +1837,7 @@ _allow_covers_denied() {
 # on an UNREACHABLE policy URL is correct + shared), NOT mutate SLUICE_ALLOW_DOMAINS, NOT export, NOT
 # echo. Both the run path (apply_policy, die-mode) and doctor (report-only) call it. Outputs:
 #   _PEVAL_EFFECTIVE  effective allowlist = (local + allow) - deny  (the value apply_policy assigns)
+#   _PEVAL_BASE       the always-on base hosts minus any the policy denies
 #   _PEVAL_REFUSALS   newline-separated refusal reasons, in run-path die order (empty = clean)
 #   _PEVAL_RSBASE     1 if require-signed-base (apply_policy exports SLUICE_REQUIRE_SIGNED)
 #   _PEVAL_SRC        policy source label;  _PEVAL_SUMMARY  "N allow, N deny, N forbid"
@@ -1902,6 +1904,10 @@ EOF
   done
   if [ -n "$conflict" ]; then refusals="$refusals""policy: allowlist wildcard(s)$conflict would re-admit a host the policy denies - narrow them to exact hosts to run under this policy (deny is final)."$'\n'; fi
   _PEVAL_EFFECTIVE="$(printf '%s' "$eff" | awk '{$1=$1};1')"
+  # The always-on base hosts obey a deny too (deny is final); the launcher passes this list to the box.
+  local base_eff=""
+  for h in $(base_domains); do _policy_denied_host "$h" "$deny" || base_eff="$base_eff $h"; done
+  _PEVAL_BASE="${base_eff# }"
   # (4) forbid-laundering: any laundering-capable host left on the EFFECTIVE allowlist (matches the
   # run path, which checks the post-deny list).
   if [ "$launder" = 1 ]; then
@@ -3551,6 +3557,7 @@ EOF
   # Clean: apply the effective allowlist (ALLOW_IPS is NOT mutated - the firewall reads the BAKED list,
   # so a host-side drop wouldn't reach a running box; the cap/deny-ip refuse instead, above).
   SLUICE_ALLOW_DOMAINS="$_PEVAL_EFFECTIVE"
+  SLUICE_BASE_HOSTS="$_PEVAL_BASE"
   _POLICY_SRC="$_PEVAL_SRC"; _POLICY_SUMMARY="$_PEVAL_SUMMARY"
   echo "${E_DIM}[sluice]${E_RST} managed egress policy: $(_tilde "$_POLICY_SRC") ($_POLICY_SUMMARY)" >&2
 }
@@ -4121,7 +4128,7 @@ start() {
   # Pass the live allowlist at runtime (wins over the baked copy) so an edit (e.g. `sluice learn`) needs
   # no rebuild. Always set, even empty: a removed host takes effect, and the entrypoint can tell it's
   # sluice-launched, not a bare `docker run`.
-  run_args+=(-e "SLUICE_RUNTIME_ALLOW=${SLUICE_ALLOW_DOMAINS:-}")
+  run_args+=(-e "SLUICE_RUNTIME_ALLOW=${SLUICE_ALLOW_DOMAINS:-}" -e "SLUICE_BASE_HOSTS=${SLUICE_BASE_HOSTS-$(base_domains)}")
 
   # Scoped TLS interception (opt-in, default off): SLUICE_BUMP_DOMAINS hosts get decrypted for URL
   # filtering (SLUICE_BUMP_URLS); everything else splices. Passed like the allowlist (live edits, no
