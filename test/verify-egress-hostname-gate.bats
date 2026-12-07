@@ -67,3 +67,20 @@ setup() {
   run _term_esc 'a\b"c'
   assert_output 'a\b"c'
 }
+
+# A real SNI or Host never starts with a dot; a workload-sent ".com" must not reach learn as a
+# ready-made TLD wildcard. The clean host on the same log proves the extractor ran.
+@test "hostname-gate: a leading-dot SNI is dropped by every extractor" {
+  _squid_log() {
+    printf '1.0 10.0.0.2 NONE_NONE/503 CONNECT - ssl_sni=.com tx=10 rx=0\n'
+    printf '1.0 10.0.0.2 NONE_NONE/503 CONNECT - ssl_sni=clean.example.io tx=10 rx=0\n'
+    printf '1.0 10.0.0.2 TCP_TUNNEL/200 CONNECT - ssl_sni=.io tx=99 rx=1\n'
+  }
+  run blocked_hosts
+  assert_output "clean.example.io"
+  run egress_rows
+  refute_output --partial ".com"
+  refute_output --regexp '(^|[[:space:]])\.io'
+  run reached_hosts_raw
+  refute_output --partial ".io"
+}

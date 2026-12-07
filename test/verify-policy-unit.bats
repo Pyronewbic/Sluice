@@ -333,3 +333,28 @@ STUBS
   refute_output --partial "APPLIED:"
   refute_output --partial "SHOULD-NOT-FETCH"
 }
+
+# learn's input is the box's own SNI/Host log, i.e. workload-chosen. A wildcard over a public suffix or a
+# single label would allowlist a whole TLD; it must be dropped on every learn path, not only the
+# interactive one. _collapsible and parent data come from the real launcher; only I/O is stubbed.
+@test "learn: a wildcard over a public suffix or a single label is refused, a registrable one is kept" {
+  local t="$BATS_TEST_TMPDIR/learn_broad.sh"
+  cat > "$t" <<'STUBS'
+set -euo pipefail
+policy_configured() { return 1; }
+apply_allowlist() { echo "APPLIED:$1"; }
+reload_allowlist() { return 0; }
+merge_allow() { printf '%s' "$1"; }
+doh_listed() { return 1; }
+laundering_host() { return 1; }
+_tilde() { printf '%s' "$1"; }
+PROJECT_CONFIG=/dev/null; E_YEL=''; E_RST=''; C_GRN=''; C_RST=''; C_DIM=''
+STUBS
+  sed -n '/^_PUBLIC_SUFFIXES=/p; /^_collapsible()/,/^}/p; /^learn_apply()/,/^}/p' "$ROOT/bin/sluice" >> "$t"
+  printf '%s\n' "learn_apply \"\$(printf '%s\\n' .com .github.io .localdomain .pythonhosted.org)\"" >> "$t"
+  run bash "$t"
+  assert_success
+  assert_output --partial "APPLIED:.pythonhosted.org"
+  assert_output --partial "not allowing (wildcard over a public suffix or a single label): .com .github.io .localdomain"
+  refute_output --regexp 'APPLIED:.*\.com( |$)'
+}
