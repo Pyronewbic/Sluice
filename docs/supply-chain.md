@@ -133,6 +133,10 @@ unevaluable scan fails the job - the gate fails closed). Version tags are built 
 and stay frozen; a release moves `:latest` unconditionally. Pin a version tag or digest if you
 want a base that never moves; ride `:latest` for one that picks up upstream CVE fixes weekly.
 
+A refreshed `:latest` is signed by `publish-base.yml` on `main`, not by a release tag. Launchers
+before 0.11.0 accept only a tag-signed base, so with those, pin a version tag (or upgrade the
+launcher) before relying on `SLUICE_REQUIRE_SIGNED=1` against `:latest`.
+
 When `SLUICE_BASE_IMAGE` points at a `sluice-base` ref and cosign is installed, the launcher
 verifies the signature automatically - a FAILED verification refuses the build (fail closed);
 a missing SBOM attestation only notes, and a missing cosign only warns. `SLUICE_REQUIRE_SIGNED=1`

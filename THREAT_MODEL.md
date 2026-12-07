@@ -348,8 +348,8 @@ cosign-verified ([signing](docs/policy.md#signing)).
 
 ---
 
-_Last reviewed 2026-06-11 against sluice 0.9.0 (released) + the post-release hardening on main: seccomp
-(default-superset / browser / audit), the egress work (allowlist-scoped DNS, port-scoped + validated
+_Last reviewed 2026-12-07 against sluice 0.10.0 + main; first reviewed 2026-06-11 against 0.9.0 + the post-release hardening on main: seccomp
+(hardened / browser / audit), the egress work (allowlist-scoped DNS, port-scoped + validated
 `SLUICE_ALLOW_IPS`, laundering-host gate, durable egress receipt + `SLUICE_EGRESS_MAX_BYTES`), in-repo
 secret masking (`SLUICE_MASK`), the DoH-filtered live `learn` reload, the stripped-setuid base, and the
 boot self-test's default-DROP policy assertions. Hardened 2026-06-13 from an adversarial audit:
@@ -359,11 +359,17 @@ audit, sanitized `doctor` output, policy deny over a covering allow wildcard, an
 disjunction; plus `learn` failing closed on an unreachable `SLUICE_POLICY_URL`, matching the run path.
 Hardened 2026-06-15: `sluice init` shell-quotes every repo-derived value it writes (the generated,
 host-sourced config no longer executes a hostile `Procfile`/manifest value at scaffold time).
-Hardened post-1.0: preventive egress volume caps (`SLUICE_EGRESS_HARD_CAP_BYTES` + the direct-IP
+Hardened mid-2026: preventive egress volume caps (`SLUICE_EGRESS_HARD_CAP_BYTES` + the direct-IP
 `SLUICE_ALLOW_IPS_MAX_BYTES`, xt_quota, fail-closed if absent); the accountable `SLUICE-ALLOWIPS` chain +
 `fw_dropped` visibility; bumped-lane upload controls (`SLUICE_BUMP_METHODS` / `SLUICE_BUMP_MAX_BODY`,
 per-request); the opt-in DNS-tunnel audit (`SLUICE_DNS_AUDIT`); and verified pinned replay
 (`sluice lock --pin` + `SLUICE_PIN=1`). Hardened 2026-07-20: the laundering gate now also flags a
 **parent wildcard that covers a known launderer** (`.googleapis.com` -> storage.googleapis.com), closing
 a path where a `sluice learn` sibling-collapse re-opened an exfil host past the gate / a forbid-laundering
-policy. Revisit when the egress path, mount model, or runtime options change._
+policy. Hardened 2026-12 from a full audit: policy values shape-checked before use (no policy text is
+ever evaluated as shell), tightest-wins ceilings and case-insensitive deny/laundering matching; squid
+honors `CONNECT` only on its TLS intercept and its own uid is denied link-local and private ranges in
+iptables; the launcher refuses a box that never reports `ready`; `hardened`/`browser` seccomp now deny
+`io_uring` and the default's blocked socket families; `learn` never proposes a TLD-wide wildcard; a
+policy `deny` removes base hosts too; overlay work is never removed without consent. Revisit when the
+egress path, mount model, or runtime options change._
