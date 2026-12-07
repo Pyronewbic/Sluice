@@ -69,12 +69,20 @@ _audit_readable() { _root_exec "$container" true >/dev/null 2>&1; }
 
 # squid access log. From _RCPT_OFFSET bytes when set (the run-scoped receipt); otherwise the last
 # _SQUID_LOG_CAP bytes - a ceiling so an attacker can't inflate host CPU/IO by spamming the log and
-# forcing an unbounded `cat | awk` on the box-level audit paths (egress/doctor/learn --all). 16 MiB
+# forcing an unbounded `cat | awk` (the run-scoped read is capped too: same spam, every receipt). 16 MiB
 # holds far more than any real session; a truncated first line just gets skipped by the awk parsers.
 _SQUID_LOG_CAP=16777216
+# 0 when the log region _squid_log would read is larger than the cap, i.e. its byte totals are a
+# truncated view. An unreadable size counts as over: unknown must never pass a byte gate.
+_squid_log_over_cap() {
+  local sz
+  sz="$(_root_exec "${1:-$container}" sh -c "wc -c < /var/log/squid/access.log" 2>/dev/null | tr -dc '0-9')" || sz=""
+  [ -n "$sz" ] && [ "${#sz}" -le 15 ] || return 0
+  [ "$(( 10#$sz - ${_RCPT_OFFSET:-0} ))" -gt "$_SQUID_LOG_CAP" ]
+}
 _squid_log() {
   if [ -n "${_RCPT_OFFSET:-}" ]; then
-    _root_exec "${1:-$container}" sh -c "tail -c +$(( _RCPT_OFFSET + 1 )) /var/log/squid/access.log" 2>/dev/null
+    _root_exec "${1:-$container}" sh -c "tail -c +$(( _RCPT_OFFSET + 1 )) /var/log/squid/access.log | tail -c $_SQUID_LOG_CAP" 2>/dev/null
   else
     _root_exec "${1:-$container}" sh -c "tail -c $_SQUID_LOG_CAP /var/log/squid/access.log" 2>/dev/null
   fi

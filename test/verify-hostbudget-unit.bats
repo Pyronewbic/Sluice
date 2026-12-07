@@ -15,6 +15,7 @@ setup() {
   container="sluice-hbtest"; slug="hbtest"; SLUICE_ALLOW_DOMAINS=""
   running() { return 0; }        # pretend the box is up (cmd_egress guards on it)
   _audit_readable() { return 0; }
+  _squid_log_over_cap() { return 1; }   # box-reading layer: the stubbed log below is within the cap
 }
 
 # --- _host_budget_for: token resolution (pure shell) ----------------------------------------------
