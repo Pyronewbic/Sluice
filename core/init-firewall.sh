@@ -48,6 +48,20 @@ _require_xt_quota() {
   exit 1
 }
 
+# A byte cap that was set but is not a plain number must refuse to boot, never read as "no cap" (the
+# launcher validates too; this layer is documented as enforcing on its own).
+_cap_or_die() {
+  case "$2" in
+    '') ;;
+    *[!0-9]*|0*) echo "[firewall] FAIL: $1='$2' is not a positive byte count - refusing to boot without the cap" >&2; exit 1 ;;
+  esac
+  [ "${#2}" -le 15 ] || { echo "[firewall] FAIL: $1='$2' is too large to enforce - refusing to boot" >&2; exit 1; }
+}
+_cap_or_die SLUICE_EGRESS_HARD_CAP_BYTES "${SLUICE_EGRESS_HARD_CAP_BYTES:-}"
+_cap_or_die SLUICE_ALLOW_IPS_MAX_BYTES "${SLUICE_ALLOW_IPS_MAX_BYTES:-}"
+# The deny self-tests read "curl failed" as "blocked"; without curl every one of them would pass.
+command -v curl >/dev/null 2>&1 || { echo "[firewall] FAIL: curl missing - the boot self-tests cannot run" >&2; exit 1; }
+
 SQUID_UID="$(id -u squid)"
 HTTP_PORT=3129
 HTTPS_PORT=3130
@@ -91,7 +105,7 @@ _squid_deny="169.254.0.0/16"
 [ "${SLUICE_DNS_OPEN:-}" = 1 ] || [ "${SLUICE_AUDIT:-}" = 1 ] \
   || _squid_deny="$_squid_deny 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10"
 for _n in $_squid_deny; do iptables -A OUTPUT -d "$_n" -m owner --uid-owner "$SQUID_UID" -j DROP; done
-_hardcap="${SLUICE_EGRESS_HARD_CAP_BYTES:-}"; case "$_hardcap" in ''|*[!0-9]*) _hardcap="" ;; esac
+_hardcap="${SLUICE_EGRESS_HARD_CAP_BYTES:-}"   # validated above
 if [ -n "$_hardcap" ]; then
   _require_xt_quota
   iptables -A OUTPUT -m owner --uid-owner "$SQUID_UID" -m quota --quota "$_hardcap" -j ACCEPT
@@ -117,7 +131,7 @@ done
 # accept below: the -d match is per-packet, so a long-lived direct-IP flow keeps traversing the chain and
 # every packet is metered; after the state accept, only the connection-opening packet would ever reach it
 # (a multi-GB exfil would meter as ~60 bytes - the ordering bug this chain fixes).
-_allowips_budget="${SLUICE_ALLOW_IPS_MAX_BYTES:-}"; case "$_allowips_budget" in ''|*[!0-9]*) _allowips_budget="" ;; esac
+_allowips_budget="${SLUICE_ALLOW_IPS_MAX_BYTES:-}"   # validated above
 _have_allowips=""
 for entry in ${SLUICE_ALLOW_IPS:-}; do
   # Skip+warn an IPv6 literal (the single-colon split below is IPv4-only) - feeding iptables a broken

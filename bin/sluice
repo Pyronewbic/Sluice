@@ -3665,14 +3665,20 @@ case "${1:-run-default}" in run-default|run|shell|build|rebuild|update|diff|__ga
 # deny/allow probes + TLS handshakes consume the quota, so a sub-1MiB cap would brick the box at boot.
 # SLUICE_ALLOW_IPS_MAX_BYTES: a shared direct-IP budget (any numeric size). Both fail closed.
 validate_egress_hard_caps() {
+  # Plain decimal only: a leading 0 may be read as octal by the in-box quota, and the firewall refuses
+  # to boot on one (as on > 15 digits), so refuse here with a message instead of an unready box.
+  local k v
+  for k in SLUICE_EGRESS_HARD_CAP_BYTES SLUICE_ALLOW_IPS_MAX_BYTES; do
+    v="${!k:-}"
+    case "$v" in
+      '') continue ;;
+      *[!0-9]*|0*) die "$k must be a byte count without leading zeros (got '$v')" ;;
+    esac
+    [ "${#v}" -le 15 ] || die "$k is too large (got '$v')"
+  done
   case "${SLUICE_EGRESS_HARD_CAP_BYTES:-}" in
     '') ;;
-    *[!0-9]*) die "SLUICE_EGRESS_HARD_CAP_BYTES must be a byte count (got '${SLUICE_EGRESS_HARD_CAP_BYTES}')" ;;
     *) [ "$SLUICE_EGRESS_HARD_CAP_BYTES" -ge 1048576 ] || die "SLUICE_EGRESS_HARD_CAP_BYTES must be >= 1048576 (1 MiB) - boot probes + TLS handshakes consume the budget; a smaller cap bricks the box at boot" ;;
-  esac
-  case "${SLUICE_ALLOW_IPS_MAX_BYTES:-}" in
-    '') ;;
-    *[!0-9]*) die "SLUICE_ALLOW_IPS_MAX_BYTES must be a byte count (got '${SLUICE_ALLOW_IPS_MAX_BYTES}')" ;;
   esac
 }
 case "${1:-run-default}" in run-default|run|shell|build|rebuild|update|diff|__gates) validate_egress_hard_caps ;; esac
