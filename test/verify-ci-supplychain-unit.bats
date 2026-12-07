@@ -229,6 +229,12 @@ _sha256_file() {
   refute_output --regexp 'runs-on:[[:space:]]*[a-z]+-latest'
 }
 
+@test "supplychain: the bash 3.2 floor runs in CI via make test-bash32 on a pinned macOS image" {
+  run grep -A10 '^  unit-macos:' "$ROOT/.github/workflows/acceptance.yml"
+  assert_output --partial "runs-on: macos-15"
+  assert_output --partial "run: make test-bash32"
+}
+
 @test "supplychain: PR workflows cancel a superseded run but never a main or scheduled one" {
   for wf in acceptance scans; do
     run grep -A3 '^concurrency:' "$ROOT/.github/workflows/$wf.yml"
