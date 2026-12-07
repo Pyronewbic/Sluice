@@ -16,7 +16,7 @@ CFG
   ( cd "$WORK/pre" && "$SLUICE" run true ) >/dev/null 2>&1 || true
 }
 
-teardown_file() { destroy_box pre pre; }
+teardown_file() { destroy_box pre pre; destroy_box pre-bad pre-bad; }
 
 @test "prelaunch: a host-side function hook ran (marker created)" {
   [ -f "$WORK/prelaunch-ran" ]
