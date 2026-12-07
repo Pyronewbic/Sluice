@@ -17,6 +17,11 @@ setup() { eval "$(sed -n '/^laundering_host()/,/^}/p' "$ROOT/bin/sluice")"; }
 @test "laundering: the bare exact-host launderer is still flagged (storage.googleapis.com)" {
   run laundering_host storage.googleapis.com; assert_success
 }
+@test "laundering: a mixed-case launderer is flagged (squid matches case-insensitively)" {
+  run laundering_host API.OPENAI.COM; assert_success
+  run laundering_host .Storage.GoogleApis.com; assert_success
+  run laundering_host Example.COM; assert_failure
+}
 @test "laundering: a leading-dot wildcard of a webhook/LLM launderer is flagged (.hooks.slack.com, .api.openai.com)" {
   run laundering_host .hooks.slack.com; assert_success
   run laundering_host .api.openai.com;  assert_success

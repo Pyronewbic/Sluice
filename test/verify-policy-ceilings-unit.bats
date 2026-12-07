@@ -10,6 +10,7 @@ setup() {
     /^_ip2int()/,/^}/p
     /^_ptok_[a-z]*()/,/^}/p
     /^_ip_in_cidr()/,/^}/p
+    /^_lc()/,/^}/p
     /^_policy_denied_host()/,/^}/p
     /^_allow_covers_denied()/,/^}/p
     /^laundering_host()/,/^}/p

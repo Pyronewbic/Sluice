@@ -400,6 +400,7 @@ _LAUNDER_COVER="storage.googleapis.com generativelanguage.googleapis.com s3.amaz
 # a launderer past the gate / a forbid-laundering policy.
 laundering_host() {
   local lh
+  set -- "$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')"   # squid matches case-insensitively
   case "$1" in
     .*) for lh in $_LAUNDER_COVER; do case ".$lh" in *"$1") return 0 ;; esac; done ;;
   esac
