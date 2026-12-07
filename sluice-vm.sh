@@ -52,8 +52,13 @@ case "$cmd" in
   sync)   sync_tree; echo "synced $LOCAL -> $VM:~/sluice" ;;
   test)
     sync_tree
-    vmssh --command "cd ~/sluice && export SLUICE_NO_UPDATE_CHECK=1
-      for t in ${*:-$DEFAULT_TARGETS}; do echo \"########## make \$t ##########\"; make \$t; echo \"##### RC[\$t]=\$? #####\"; done"
+    # Exit non-zero if ANY target failed (the last echo used to set the status, so a red run read green).
+    vmssh --command "cd ~/sluice && export SLUICE_NO_UPDATE_CHECK=1; rc=0; failed=''
+      for t in ${*:-$DEFAULT_TARGETS}; do echo \"########## make \$t ##########\"
+        if make \$t; then echo \"##### RC[\$t]=0 #####\"; else echo \"##### RC[\$t]=FAIL #####\"; rc=1; failed=\"\$failed \$t\"; fi
+      done
+      if [ \$rc = 0 ]; then echo '##### all targets passed #####'; else echo \"##### FAILED:\$failed #####\"; fi
+      exit \$rc"
     ;;
   *) echo "usage: sluice-vm.sh {start|stop|status|ssh [cmd...]|sync|test [make-targets...]}" >&2; exit 1 ;;
 esac
