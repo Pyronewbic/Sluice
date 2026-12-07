@@ -40,6 +40,18 @@ teardown_file() { destroy_box egbypass egbypass; }
   refute_output --partial "cloudflare"
 }
 
+# squid is the one uid with direct egress. Its path to link-local (cloud metadata) and private ranges is
+# cut in iptables, not only by DNS filtering: a connect to the box's gateway as squid must hang (DROP,
+# curl 28), where an unfiltered connect is refused at once (curl 7). The allowlisted fetch is the control.
+@test "egress-bypass: squid's own uid cannot reach the gateway or link-local metadata" {
+  run egress_reaches "$WORK/egbypass" https://registry.npmjs.org
+  assert_success
+  local probe='gw="$(awk '"'"'$2=="00000000"{print $3; exit}'"'"' /proc/net/route)"; ip="$(printf "%d.%d.%d.%d" 0x${gw:6:2} 0x${gw:4:2} 0x${gw:2:2} 0x${gw:0:2})"; curl -sS --max-time 3 -o /dev/null "http://$ip:9/" 2>/dev/null; echo "gw rc=$?"; curl -sS --max-time 3 -o /dev/null http://169.254.169.254/ 2>/dev/null; echo "md rc=$?"'
+  run "$ENG" exec -u squid sluice-sectest-egbypass bash -c "$probe"
+  assert_output --partial "gw rc=28"
+  assert_output --partial "md rc=28"
+}
+
 @test "egress-bypass: legit HTTPS via the transparent intercept still reaches an allowlisted base host" {
   run egress_reaches "$WORK/egbypass" https://registry.npmjs.org
   assert_success

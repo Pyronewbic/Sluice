@@ -85,6 +85,12 @@ iptables -A OUTPUT -d 127.0.0.0/8 -j ACCEPT                            # REDIREC
 # detective SLUICE_EGRESS_MAX_BYTES). Metered with xt_quota: ACCEPT while under budget, then a uid-owner
 # DROP once spent - so even an already-established squid flow hard-stops (per-packet match). This pair
 # sits before the ESTABLISHED,RELATED accept below, or an in-flight flow would ride that accept past the cap.
+# squid's direct egress must never reach link-local (cloud metadata), nor private ranges unless
+# SLUICE_DNS_OPEN / audit deliberately let private DNS answers through. Holds even if DNS is bypassed.
+_squid_deny="169.254.0.0/16"
+[ "${SLUICE_DNS_OPEN:-}" = 1 ] || [ "${SLUICE_AUDIT:-}" = 1 ] \
+  || _squid_deny="$_squid_deny 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10"
+for _n in $_squid_deny; do iptables -A OUTPUT -d "$_n" -m owner --uid-owner "$SQUID_UID" -j DROP; done
 _hardcap="${SLUICE_EGRESS_HARD_CAP_BYTES:-}"; case "$_hardcap" in ''|*[!0-9]*) _hardcap="" ;; esac
 if [ -n "$_hardcap" ]; then
   _require_xt_quota
@@ -180,7 +186,8 @@ esac
 # Hard cap: prove the uid-owner DROP that enforces it survived (else exhaustion silently un-caps egress).
 # Shape only - never the quota byte value ('iptables -S' prints the counting-down REMAINING quota).
 if [ -n "${_hardcap:-}" ]; then
-  iptables -S OUTPUT 2>/dev/null | grep -q -- "--uid-owner ${SQUID_UID} -j DROP" \
+  _fwcap="$(iptables -S OUTPUT 2>/dev/null || true)"
+  grep -qx -- "-A OUTPUT -m owner --uid-owner ${SQUID_UID} -j DROP" <<<"$_fwcap" \
     || { echo "[firewall] FAIL: SLUICE_EGRESS_HARD_CAP_BYTES set but the uid-owner DROP is missing from OUTPUT" >&2; exit 1; }
 fi
 # ALLOW_IPS: prove the SLUICE-ALLOWIPS jumps precede the ESTABLISHED,RELATED accept - if they fell after
