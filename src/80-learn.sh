@@ -27,7 +27,7 @@ $rows
 EOF
   _reached="$(printf '%s\n' "$rows" | awk -F"$TAB" '$1=="reached"' | grep -c . || true)"
   _blocked="$(printf '%s\n' "$rows" | awk -F"$TAB" '$1=="blocked"' | grep -c . || true)"
-  _tot="$(printf '%s\n' "$rows" | awk -F"$TAB" '{t+=$4} END{print t+0}')"
+  _tot="$(printf '%s\n' "$rows" | LC_ALL=C awk -F"$TAB" '{t+=$4} END{printf "%.0f\n", t}')"   # print uses %.6g: 5e+09 under mawk
   # record body (no chain fields), versioned. box/totals/hosts/confighash/allowlist stay back-compat.
   _inner="$(printf '"schema":"sluice.egress/v1","run":"%s","ts":"%s","box":"%s","status":"%s","confighash":"%s","allowlist":%s,"totals":{"reached":%s,"blocked":%s,"bytes":%s},"hosts":[%s]' \
     "$_run" "$_ts" "$(_json_esc "$container")" "$rstatus" "$(config_hash 2>/dev/null || true)" \
