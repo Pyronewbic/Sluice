@@ -4523,9 +4523,16 @@ EOF
 
 # Write/replace the SLUICE_ALLOW_DOMAINS line in the project config (interactive + --apply share this).
 apply_allowlist() {
-  local val="$1" tmp
-  if grep -q '^SLUICE_ALLOW_DOMAINS=' "$PROJECT_CONFIG"; then
-    tmp="$(mktemp)"
+  local val="$1" tmp line
+  # Only a one-line assignment can be rewritten in place; a value wrapped over several lines would leave
+  # its tail behind and break the config, so refuse and say what to do.
+  line="$(grep -m1 '^SLUICE_ALLOW_DOMAINS=' "$PROJECT_CONFIG" || true)"
+  case "$line" in
+    *=\"*\"*|*=\'*\'*|*=[!\"\']*|*=) ;;
+    *=*) die "SLUICE_ALLOW_DOMAINS in $(_tilde "$PROJECT_CONFIG") spans several lines - put it on one line, then re-run 'sluice learn'" ;;
+  esac
+  if [ -n "$line" ]; then
+    tmp="$(mktemp "$(dirname "$PROJECT_CONFIG")/.sluice-tmp.XXXXXX")"   # same fs: the mv is an atomic rename
     # via the environment, not -v: awk escape-processes a -v value, so a backslash in a domain would be
     # eaten (and differently per awk). ENVIRON is passed through verbatim.
     _awk_val="$val" awk '/^SLUICE_ALLOW_DOMAINS=/ && !seen {print "SLUICE_ALLOW_DOMAINS=\"" ENVIRON["_awk_val"] "\""; seen=1; next} {print}' \
