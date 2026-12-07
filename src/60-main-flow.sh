@@ -165,6 +165,7 @@ if [ "${1:-}" = agent ]; then
     done
     echo "[sluice] using existing config: $cfg"
   else
+    _refuse_scaffold_here
     cp "$preset" "$PWD/sluice.config.sh"
     # Union the detected stack's package-registry hosts into the scaffolded allowlist (the preset
     # FILE stays tool-only), so the agent's first install doesn't trip the firewall into a learn
@@ -240,14 +241,8 @@ derive_names
 # / root fs into the sandbox, exposing ~/.ssh, credential stores, everything. Refuse $HOME, /, and any
 # ancestor of $HOME unless SLUICE_ALLOW_HOME=1. Pre-build + Docker-free, like the gates below.
 guard_home_mount() {
-  [ "${SLUICE_ALLOW_HOME:-}" = 1 ] && return 0
-  local why=""
-  case "$PROJECT_DIR" in /) why="the root filesystem" ;; esac
-  if [ -z "$why" ] && [ -n "${HOME:-}" ] && [ "$HOME" != / ]; then
-    if [ "$PROJECT_DIR" = "$HOME" ]; then why="your home directory"
-    else case "$HOME/" in "$PROJECT_DIR"/*) why="an ancestor of your home directory" ;; esac
-    fi
-  fi
+  local why
+  why="$(_home_mount_reason "$PROJECT_DIR")"
   [ -n "$why" ] || return 0
   echo "${E_RED}[sluice] refusing:${E_RST} the project dir $(_tilde "$PROJECT_DIR") is $why - the box bind-mounts it" >&2
   echo "         read-write, exposing ~/.ssh, credential stores and the rest of your files to the sandboxed code." >&2
