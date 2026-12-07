@@ -34,8 +34,27 @@ _init_runcmd_from_files() {
   return 1
 }
 
+# Why mounting $1 as a project would expose the host ("" = fine): /, $HOME, or an ancestor of $HOME.
+# Shared by the run-time guard and every scaffold path: a config written into $HOME is found by
+# find_config from every project below it, so it must never be created there either.
+_home_mount_reason() {
+  [ "${SLUICE_ALLOW_HOME:-}" = 1 ] && return 0
+  case "$1" in /) printf 'the root filesystem'; return 0 ;; esac
+  if [ -n "${HOME:-}" ] && [ "$HOME" != / ]; then
+    if [ "$1" = "$HOME" ]; then printf 'your home directory'
+    else case "$HOME/" in "$1"/*) printf 'an ancestor of your home directory' ;; esac
+    fi
+  fi
+  return 0
+}
+_refuse_scaffold_here() {
+  local why; why="$(_home_mount_reason "$PWD")"
+  [ -z "$why" ] || die "refusing to write sluice.config.sh in $(_tilde "$PWD") ($why): every project below would pick it up. cd into a project directory first."
+}
+
 # `sluice init`: scaffold a config from $PWD's manifests (allowlist left to `learn`)
 cmd_init() {
+  _refuse_scaffold_here
   local force=0 update=0
   while [ $# -gt 0 ]; do
     case "$1" in -f|--force) force=1 ;; -u|--update) update=1 ;; *) break ;; esac

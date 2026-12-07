@@ -39,3 +39,22 @@ cfg() { printf 'SLUICE_NAME="sectest-home"\nSLUICE_RUN_CMD="true"\n' > "$1/sluic
   run bash -c "cd '$WORK/home/user/proj' && HOME='$WORK/home/user' SLUICE_ENGINE=false '$SLUICE' run true"
   refute_output --partial "refusing"
 }
+
+# A config scaffolded INTO $HOME is found by find_config from every project below it, so the scaffold
+# paths must refuse there - not write the file and leave the run-time guard to refuse afterwards.
+@test "home-guard: bare sluice, sluice init and sluice agent never write a config into \$HOME" {
+  local how
+  for how in "'$SLUICE'" "'$SLUICE' init" "'$SLUICE' agent claude"; do
+    run bash -c "cd '$WORK' && HOME='$WORK' SLUICE_ENGINE=false $how </dev/null"
+    assert_failure
+    assert_output --partial "refusing to write sluice.config.sh"
+    assert_file_not_exists "$WORK/sluice.config.sh"
+  done
+}
+
+@test "home-guard: scaffolding in a project below \$HOME still works (positive control)" {
+  mkdir -p "$WORK/proj"
+  run bash -c "cd '$WORK/proj' && HOME='$WORK' SLUICE_ENGINE=false '$SLUICE' init </dev/null"
+  assert_success
+  assert_file_exists "$WORK/proj/sluice.config.sh"
+}
