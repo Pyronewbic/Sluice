@@ -20,7 +20,8 @@ cloud-metadata `/32`, so a base-address-only comparison would have let it throug
 
 ## Sources and precedence
 
-Read from up to three places, lowest trust first. A `deny`/`forbid` from **any** source is final.
+Read from up to three places, lowest trust first. A `deny`/`forbid` from **any** source is final, and
+when several sources set the same `max-*` ceiling the tightest one applies.
 
 | Source | Who controls it | Trust |
 |---|---|---|

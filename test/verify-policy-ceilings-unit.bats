@@ -9,6 +9,8 @@ setup() {
   eval "$(sed -n '
     /^_ip2int()/,/^}/p
     /^_ptok_[a-z]*()/,/^}/p
+    /^_num15()/,/^}/p
+    /^_pmin()/,/^}/p
     /^_ip_in_cidr()/,/^}/p
     /^_lc()/,/^}/p
     /^_policy_denied_host()/,/^}/p
@@ -143,4 +145,32 @@ _refusals() {
     SLUICE_ALLOW_IPS="10.0.0.1:80" run _refusals "deny-ip $bad"
     assert_output --partial "malformed value(s): deny-ip:"
   done
+}
+
+# Sources are merged URL, then user file, then /etc. A later, looser ceiling must not raise an earlier one.
+@test "ceiling: the tightest max-allow-ips wins regardless of source order" {
+  SLUICE_ALLOW_IPS="1.1.1.1:80 2.2.2.2:80 3.3.3.3:80" run _refusals $'max-allow-ips 2\nmax-allow-ips 999'
+  assert_output --partial "policy caps SLUICE_ALLOW_IPS at 2"
+  SLUICE_ALLOW_IPS="1.1.1.1:80 2.2.2.2:80 3.3.3.3:80" run _refusals $'max-allow-ips 999\nmax-allow-ips 2'
+  assert_output --partial "policy caps SLUICE_ALLOW_IPS at 2"
+}
+
+@test "ceiling: the tightest max-hard-cap-bytes wins regardless of source order" {
+  SLUICE_EGRESS_HARD_CAP_BYTES=5000000 run _refusals $'max-hard-cap-bytes 1000000\nmax-hard-cap-bytes 900000000'
+  assert_output --partial "caps SLUICE_EGRESS_HARD_CAP_BYTES at 1000000"
+}
+
+# A 20-digit value makes `[ -gt ]` error out (rc 2), which an `&&` silently read as "under the cap".
+@test "ceiling: an over-long local byte value is refused, not silently passed" {
+  SLUICE_ALLOW_IPS="1.1.1.1:80" SLUICE_ALLOW_IPS_MAX_BYTES=99999999999999999999 run _refusals "max-allow-ips-bytes 1000000"
+  assert_output --partial "requires a numeric SLUICE_ALLOW_IPS_MAX_BYTES"
+  SLUICE_EGRESS_HARD_CAP_BYTES=99999999999999999999 run _refusals "max-hard-cap-bytes 1000000"
+  assert_output --partial "requires a numeric SLUICE_EGRESS_HARD_CAP_BYTES"
+}
+
+@test "ceiling: a leading-zero value compares as decimal, not octal" {
+  SLUICE_EGRESS_HARD_CAP_BYTES=0100 run _refusals "max-hard-cap-bytes 99"
+  assert_output --partial "caps SLUICE_EGRESS_HARD_CAP_BYTES at 99"
+  SLUICE_EGRESS_HARD_CAP_BYTES=090 run _refusals "max-hard-cap-bytes 99"
+  assert_output ""
 }

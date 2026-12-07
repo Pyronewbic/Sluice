@@ -1587,6 +1587,19 @@ _ip_in_cidr() {
   [ "$(( a & mask ))" -eq "$(( b & mask ))" ]
 }
 # 0 if host $1 is denied by the space-list $2 (exact, or a leading-dot wildcard matching subdomains).
+_num15() {
+  case "$1" in ''|*[!0-9]*) return 1 ;; esac
+  [ "${#1}" -le 15 ]   # longer digit runs overflow test/$(( )) and void the comparison
+}
+# Tightest ceiling wins across sources (a user file must not raise an org cap). An empty arg is a
+# no-op; a malformed one is kept so its refusal still fires.
+_pmin() {
+  if [ -z "$2" ]; then printf '%s' "$1"
+  elif ! _num15 "$2"; then printf '%s' "$2"
+  elif ! _num15 "$1"; then printf '%s' "${1:-$2}"
+  elif [ "$((10#$2))" -lt "$((10#$1))" ]; then printf '%s' "$2"
+  else printf '%s' "$1"; fi
+}
 _lc() {
   printf '%s' "$1" | tr '[:upper:]' '[:lower:]'
 }
@@ -1643,9 +1656,9 @@ policy_evaluate() {
           malformed="$malformed $verb:$(printf '%s' "$t" | LC_ALL=C tr -c 'A-Za-z0-9._/:-' '?')"
         done ;;
       forbid-laundering)   launder=1 ;;
-      max-allow-ips)       maxips="$arg" ;;
-      max-allow-ips-bytes) maxipsbytes="$arg" ;;
-      max-hard-cap-bytes)  maxhardcap="$arg" ;;
+      max-allow-ips)       maxips="$(_pmin "$maxips" "$arg")" ;;
+      max-allow-ips-bytes) maxipsbytes="$(_pmin "$maxipsbytes" "$arg")" ;;
+      max-hard-cap-bytes)  maxhardcap="$(_pmin "$maxhardcap" "$arg")" ;;
       strict-unknown)      strict=1 ;;
       require-signed-base) rsbase=1 ;;
       *) if [ -z "$arg" ] && printf '%s' "$verb" | grep -qE '^\.?[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$'; then allow="$allow $verb"
@@ -1709,19 +1722,19 @@ EOF
   # a units typo in the org policy must not void the mandate (the local knob fails closed too).
   case "$maxips" in
     '') ;;
-    *[!0-9]*) refusals="$refusals""policy: max-allow-ips needs a number, got '$maxips' - refusing (a silently-void ceiling is worse than a stop)."$'\n' ;;
-    *) [ "$ipn" -gt "$maxips" ] && refusals="$refusals""policy caps SLUICE_ALLOW_IPS at $maxips (your config has $ipn)"$'\n' ;;
+    *) if ! _num15 "$maxips"; then refusals="$refusals""policy: max-allow-ips needs a number, got '$maxips' - refusing (a silently-void ceiling is worse than a stop)."$'\n'
+       elif [ "$ipn" -gt "$((10#$maxips))" ]; then refusals="$refusals""policy caps SLUICE_ALLOW_IPS at $maxips (your config has $ipn)"$'\n'; fi ;;
   esac
   # max-allow-ips-bytes N: mandate a volume bound on the direct-IP lane whenever it's used - the proxied
   # hard cap (below) never metered that lane, so an org had no lever to bound direct-IP volume.
   case "$maxipsbytes" in
     '') ;;
-    *[!0-9]*) refusals="$refusals""policy: max-allow-ips-bytes needs a byte count, got '$maxipsbytes' - refusing."$'\n' ;;
-    *) if [ -n "${SLUICE_ALLOW_IPS:-}" ]; then
+    *) if ! _num15 "$maxipsbytes"; then refusals="$refusals""policy: max-allow-ips-bytes needs a byte count, got '$maxipsbytes' - refusing."$'\n'
+       elif [ -n "${SLUICE_ALLOW_IPS:-}" ]; then
          case "${SLUICE_ALLOW_IPS_MAX_BYTES:-}" in
            '')       refusals="$refusals""policy requires SLUICE_ALLOW_IPS_MAX_BYTES <= $maxipsbytes (your config sets none)"$'\n' ;;
-           *[!0-9]*) refusals="$refusals""policy requires a numeric SLUICE_ALLOW_IPS_MAX_BYTES <= $maxipsbytes"$'\n' ;;
-           *)        [ "$SLUICE_ALLOW_IPS_MAX_BYTES" -gt "$maxipsbytes" ] && refusals="$refusals""policy caps SLUICE_ALLOW_IPS_MAX_BYTES at $maxipsbytes (your config sets $SLUICE_ALLOW_IPS_MAX_BYTES)"$'\n' ;;
+           *) if ! _num15 "$SLUICE_ALLOW_IPS_MAX_BYTES"; then refusals="$refusals""policy requires a numeric SLUICE_ALLOW_IPS_MAX_BYTES <= $maxipsbytes"$'\n'
+              elif [ "$((10#$SLUICE_ALLOW_IPS_MAX_BYTES))" -gt "$((10#$maxipsbytes))" ]; then refusals="$refusals""policy caps SLUICE_ALLOW_IPS_MAX_BYTES at $maxipsbytes (your config sets $SLUICE_ALLOW_IPS_MAX_BYTES)"$'\n'; fi ;;
          esac
        fi ;;
   esac
@@ -1729,12 +1742,12 @@ EOF
   # none, sets a non-numeric one, or exceeds N - so a developer can't opt out of the volume bound.
   case "$maxhardcap" in
     '') ;;
-    *[!0-9]*) refusals="$refusals""policy: max-hard-cap-bytes needs a byte count, got '$maxhardcap' - refusing (a silently-void ceiling is worse than a stop)."$'\n' ;;
-    *) case "${SLUICE_EGRESS_HARD_CAP_BYTES:-}" in
+    *) if ! _num15 "$maxhardcap"; then refusals="$refusals""policy: max-hard-cap-bytes needs a byte count, got '$maxhardcap' - refusing (a silently-void ceiling is worse than a stop)."$'\n'
+       else case "${SLUICE_EGRESS_HARD_CAP_BYTES:-}" in
          '')       refusals="$refusals""policy requires SLUICE_EGRESS_HARD_CAP_BYTES <= $maxhardcap (your config sets none)"$'\n' ;;
-         *[!0-9]*) refusals="$refusals""policy requires a numeric SLUICE_EGRESS_HARD_CAP_BYTES <= $maxhardcap"$'\n' ;;
-         *)        [ "$SLUICE_EGRESS_HARD_CAP_BYTES" -gt "$maxhardcap" ] && refusals="$refusals""policy caps SLUICE_EGRESS_HARD_CAP_BYTES at $maxhardcap (your config sets $SLUICE_EGRESS_HARD_CAP_BYTES)"$'\n' ;;
-       esac ;;
+         *) if ! _num15 "$SLUICE_EGRESS_HARD_CAP_BYTES"; then refusals="$refusals""policy requires a numeric SLUICE_EGRESS_HARD_CAP_BYTES <= $maxhardcap"$'\n'
+            elif [ "$((10#$SLUICE_EGRESS_HARD_CAP_BYTES))" -gt "$((10#$maxhardcap))" ]; then refusals="$refusals""policy caps SLUICE_EGRESS_HARD_CAP_BYTES at $maxhardcap (your config sets $SLUICE_EGRESS_HARD_CAP_BYTES)"$'\n'; fi ;;
+       esac; fi ;;
   esac
   _PEVAL_REFUSALS="$refusals"
   # source + counts for visibility (banner/run line / doctor).
