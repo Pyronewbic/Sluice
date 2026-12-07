@@ -12,6 +12,11 @@ on:
 permissions:
   contents: read   # least privilege: these jobs only read the repo
 
+# A newer push to the same PR supersedes this run; main and scheduled runs always finish.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 # Runners are pinned, not ubuntu-latest: the label moved to 26.04 in late 2026 and the box failed to stay
 # up there with no code change. Move the pin deliberately, after the suites pass on the new image.
 
@@ -59,7 +64,7 @@ jobs:
   unit:
     name: unit suites (no Docker)
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10   # ~2 min on a laptop; 5 left no headroom on a slow shared runner
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { submodules: recursive, persist-credentials: false }

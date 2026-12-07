@@ -228,3 +228,12 @@ _sha256_file() {
   assert_output --partial "ubuntu-24.04"
   refute_output --regexp 'runs-on:[[:space:]]*[a-z]+-latest'
 }
+
+@test "supplychain: PR workflows cancel a superseded run but never a main or scheduled one" {
+  for wf in acceptance scans; do
+    run grep -A3 '^concurrency:' "$ROOT/.github/workflows/$wf.yml"
+    assert_success
+    assert_output --partial 'group: ${{ github.workflow }}-${{ github.ref }}'
+    assert_output --partial "cancel-in-progress: \${{ github.event_name == 'pull_request' }}"
+  done
+}
