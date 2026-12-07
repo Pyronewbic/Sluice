@@ -1661,7 +1661,8 @@ policy_evaluate() {
       max-hard-cap-bytes)  maxhardcap="$(_pmin "$maxhardcap" "$arg")" ;;
       strict-unknown)      strict=1 ;;
       require-signed-base) rsbase=1 ;;
-      *) if [ -z "$arg" ] && printf '%s' "$verb" | grep -qE '^\.?[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$'; then allow="$allow $verb"
+      *) # bare host = allow (v1 back-compat); it needs a dot so a typo'd directive is not read as a host
+         if [ -z "$arg" ] && printf '%s' "$verb" | grep -qE '^\.?[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)+$'; then allow="$allow $verb"
          else unknowns="$unknowns $verb"; fi ;;
     esac
   done <<EOF

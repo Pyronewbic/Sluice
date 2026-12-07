@@ -35,7 +35,7 @@ silently fall back to local-only.
 
 ## Format
 
-Plain text, one directive per line, `#` comments. A bare host is `allow` (back-compat with the v1
+Plain text, one directive per line, `#` comments. A bare dotted host is `allow` (back-compat with the v1
 host-list). Unknown directives warn and are ignored (or refuse, under `strict-unknown`). Every value
 must be a hostname, an IPv4 CIDR, or a `SLUICE_*` name; a malformed value is a hard refusal.
 

@@ -174,3 +174,19 @@ _refusals() {
   SLUICE_EGRESS_HARD_CAP_BYTES=090 run _refusals "max-hard-cap-bytes 99"
   assert_output ""
 }
+
+# A bare token is a v1 allow host. A typo'd directive (no dot) must become an unknown directive, which
+# strict-unknown refuses, rather than a silently allowlisted "host".
+@test "policy: a typo'd bare directive is an unknown directive, not an allowed host" {
+  _policy_raw() { printf '%s\n' 'forbid-launderin' 'strict-unknown'; }
+  policy_evaluate
+  [ -z "$_PEVAL_EFFECTIVE" ]
+  case "$_PEVAL_REFUSALS" in *"unknown directive(s): forbid-launderin"*) ;; *) false ;; esac
+}
+
+@test "policy: a dotted bare host is still allowed (v1 back-compat positive control)" {
+  _policy_raw() { printf '%s\n' 'pypi.org' '.pythonhosted.org'; }
+  policy_evaluate
+  [ "$_PEVAL_EFFECTIVE" = ".pythonhosted.org pypi.org" ]
+  [ -z "$_PEVAL_REFUSALS" ]
+}
