@@ -3719,6 +3719,22 @@ resolve_base_digest() {
   esac
 }
 
+# First sluice.pin package entry whose name or version is empty, starts with '-' (an option to the
+# package manager) or has a byte outside the coordinate charset (a URL, a VCS spec, shell). Mirrors
+# core/replay.sh, which refuses the same entries in-box; this refuses them before any build starts.
+_pin_bad_entry() {
+  local eco name ver rest f
+  while read -r eco name ver rest; do
+    case "$eco" in apk|npm|pip|gem|go|cargo) ;; *) continue ;; esac
+    for f in "$name" "$ver"; do
+      case "$f" in
+        ''|-*|*[!A-Za-z0-9._+@/~-]*) printf '%s %s %s' "$eco" "$name" "$ver" | LC_ALL=C tr -c '[:alnum:] ._+@/~:-' '?'; return 0 ;;
+      esac
+    done
+  done < "$1"
+  return 0
+}
+
 build() {
   # Resolve + verify the base BEFORE assembling the context: a resolution or verification die must
   # leave no mktemp dir (holding a copy of the user's config) behind. In pin mode the FROM is the
@@ -3729,6 +3745,9 @@ build() {
     [ -f "$PROJECT_DIR/sluice.pin" ] || die "SLUICE_PIN=1 but no sluice.pin - run 'sluice lock --pin' first"
     _pinbase="$(awk '$1=="base"{print $2; exit}' "$PROJECT_DIR/sluice.pin")"
     case "$_pinbase" in *@sha256:*) ;; *) die "sluice.pin has no @sha256 base digest - re-run 'sluice lock --pin'" ;; esac
+    local _badpin
+    _badpin="$(_pin_bad_entry "$PROJECT_DIR/sluice.pin")"
+    [ -z "$_badpin" ] || die "sluice.pin has a malformed entry ($_badpin) - refusing to build; re-run 'sluice lock --pin'"
     _pin_active=1
   fi
   local _basedig=""

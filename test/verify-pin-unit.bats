@@ -113,3 +113,21 @@ _config_hash() {  # runs config_hash with the given SLUICE_PIN + optional pin co
   _config_hash 1; local h2="$output"
   [ "$h1" != "$h2" ]
 }
+
+# Host-side mirror of core/replay.sh's field check: a crafted pin is refused before any build starts.
+# The ESC byte in one entry also proves the reported entry is sanitized for the terminal.
+@test "pin: _pin_bad_entry names an option-, URL- or shell-shaped entry and passes real coordinates" {
+  eval "$(sed -n '/^_pin_bad_entry()/,/^}/p' "$SLUICE_BIN")"
+  local p="$BATS_TEST_TMPDIR/sluice.pin"
+  printf 'base  x@sha256:a\napk  libcrypto3  3.4.1-r0  Q1x\nnpm  @anthropic-ai/claude-code  2.1.7\n' > "$p"
+  run _pin_bad_entry "$p"
+  assert_success
+  assert_output ""
+  printf 'apk  busybox  1.36.1\napk  --repository  http://evil.example/x\n' > "$p"
+  run _pin_bad_entry "$p"
+  assert_output "apk --repository http://evil.example/x"
+  printf 'npm  ok  1.0\x1b]0;pwn\n' > "$p"
+  run _pin_bad_entry "$p"
+  assert_output "npm ok 1.0??0?pwn"
+  [[ "$output" != *$'\033'* ]]
+}

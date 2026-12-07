@@ -20,6 +20,15 @@ phase="${1:-root}"
 # comment/blank/base lines fall through the case and are ignored.
 _apk=""; _npm=""; _pip=""; _gem=""; _go=""; _cargo=""
 while read -r eco name ver _rest; do
+  case "$eco" in apk|npm|pip|gem|go|cargo) ;; *) continue ;; esac
+  # Each field is word-split into a root package-manager command: a leading '-' would be an option
+  # (apk --repository <url>), a ':' a URL or VCS spec. Refuse the build rather than install it.
+  for f in "$name" "$ver"; do
+    case "$f" in
+      ''|-*|*[!A-Za-z0-9._+@/~-]*)
+        echo "[replay] FATAL: refusing malformed sluice.pin entry: $eco $name $ver" >&2; exit 1 ;;
+    esac
+  done
   case "$eco" in
     apk)   _apk="$_apk $name=$ver" ;;
     npm)   _npm="$_npm $name@$ver" ;;
