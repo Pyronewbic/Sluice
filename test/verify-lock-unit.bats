@@ -170,3 +170,55 @@ _run_egress_verify() {  # $1 = arg(s) to pass to cmd_egress_verify
   assert_success
   assert_output --partial '"verified":true'
 }
+
+# --- lock --scan is grype-only; its raw codes map onto the documented 0/3/4 contract ------------------
+# grype is stubbed on PATH (the dependency); cmd_scan itself runs. $1 = the stub grype's exit code ("" =
+# no grype on PATH), $2.. = cmd_scan args.
+_scan_with_grype() {
+  local code="$1"; shift
+  local t="$BATS_TEST_TMPDIR/scan.sh" bin="$BATS_TEST_TMPDIR/sbin"
+  rm -rf "$bin"; mkdir -p "$bin"
+  [ -n "$code" ] && { printf '#!/bin/sh\nexit %s\n' "$code" > "$bin/grype"; chmod +x "$bin/grype"; }
+  {
+    echo 'set -euo pipefail'
+    echo 'E_YEL=""; E_RST=""; E_DIM=""'
+    echo 'die() { echo "[sluice] $*" >&2; exit 1; }'
+    echo 'maybe_build() { :; }'
+    echo 'cmd_sbom() { echo "{\"components\":[{\"purl\":\"pkg:apk/wolfi/x@1\"}]}"; }'
+    sed -n '/^cmd_scan()/,/^}/p' "$ROOT/bin/sluice"
+    printf 'cmd_scan %s\n' "$*"
+  } > "$t"
+  PATH="$bin:/usr/bin:/bin" run bash "$t"
+}
+
+@test "lock --scan: grype 0 -> 0, 2 (gate) -> 3, any other failure -> 4" {
+  _scan_with_grype 0 --fail-on high;  [ "$status" -eq 0 ]
+  _scan_with_grype 2 --fail-on high;  [ "$status" -eq 3 ]
+  _scan_with_grype 1 --fail-on high;  [ "$status" -eq 4 ]
+  _scan_with_grype 64 --fail-on high; [ "$status" -eq 4 ]
+}
+
+@test "lock --scan: no grype is a note (exit 0), but with --fail-on it refuses" {
+  _scan_with_grype "" ;               assert_success; assert_output --partial "install grype"
+  _scan_with_grype "" --fail-on high; assert_failure; assert_output --partial "--fail-on was given"
+}
+
+@test "lock --sbom: --format spdx is refused with a pointer, before any build" {
+  local t="$BATS_TEST_TMPDIR/sbom.sh"
+  {
+    echo 'set -euo pipefail'
+    echo 'die() { echo "[sluice] $*" >&2; exit 1; }'
+    echo 'maybe_build() { echo BUILT; }'
+    echo 'tag=sluice-t; _sbom_for() { echo SBOM; }'
+    sed -n '/^cmd_sbom()/,/^}/p' "$ROOT/bin/sluice"
+    echo 'cmd_sbom --format spdx'
+  } > "$t"
+  run bash "$t"
+  assert_failure
+  assert_output --partial "--format spdx was removed"
+  refute_output --partial "BUILT"
+  echo 'cmd_sbom --format cyclonedx' > "$BATS_TEST_TMPDIR/tail"; sed -i.b '$d' "$t"; cat "$BATS_TEST_TMPDIR/tail" >> "$t"
+  run bash "$t"
+  assert_success
+  assert_output --partial "SBOM"
+}

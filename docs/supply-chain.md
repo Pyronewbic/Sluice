@@ -62,16 +62,17 @@ so. It is a stronger guarantee than `sluice.lock`'s drift audit, not a bit-for-b
 so it is byte-stable and diffs cleanly in CI:
 
 ```bash
-sluice lock --sbom                  # CycloneDX 1.6 (default)
-sluice lock --sbom --format spdx    # the same package set as SPDX 2.3
+sluice lock --sbom                  # CycloneDX 1.6
 ```
+
+Need another format? Convert this output with a dedicated SBOM tool (e.g. `syft convert`).
 
 It covers the same six ecosystems as the lock; apk components carry their SHA-1 integrity hash.
 
 ## Vulnerability scan
 
-`sluice lock --scan` feeds that SBOM to a scanner on the host (never baked into the image) -
-Grype preferred, Trivy as a fallback. Report-only by default; `--fail-on` makes it a CI gate:
+`sluice lock --scan` feeds that SBOM to [Grype](https://github.com/anchore/grype) on the host (never
+baked into the image). Report-only by default; `--fail-on` makes it a CI gate:
 
 ```bash
 sluice lock --scan
@@ -81,10 +82,8 @@ sluice lock --scan --fail-on high   # gate: exits 3 on a finding at high or abov
 Severities: `negligible|low|medium|high|critical`. Report-only by default (exits 0 regardless and
 says so on stderr); `--fail-on <sev>` turns it into a gate.
 
-**Exit contract.** Grype and Trivy disagree on their raw exit codes (Grype exits 2 on a gated
-finding but 1 on a DB/catalog error; Trivy exits 1 on a gated finding), so "a CVE gate tripped" and
-"the scanner broke" are otherwise indistinguishable and scanner-specific. `sluice lock --scan`
-normalizes them to one contract:
+**Exit contract.** Grype's raw exit codes conflate failure kinds (2 on a gated finding, 1 on a
+DB/catalog error), so `sluice lock --scan` normalizes them to one contract:
 
 | exit | meaning |
 |------|---------|
@@ -93,11 +92,11 @@ normalizes them to one contract:
 | `4`  | the scanner failed to run (DB/catalog/parse error) - the scan did **not** complete |
 
 With no scanner installed it prints a note and exits 0 - but dies if `--fail-on` was given.
-`--scan --json` passes the scanner's own JSON through verbatim (Grype's or Trivy's schema), so unlike
+`--scan --json` passes Grype's own JSON through verbatim, so unlike
 the other `--json` outputs its shape is the scanner's, not sluice's.
 
-Note: `sluice doctor` reports lock drift but never gates on it (it always exits 0); use `sluice lock
---check` / `--enforce` for the CI gate.
+Note: `sluice doctor` reports lock drift; `sluice doctor --strict` fails on it along with every other
+attention item, and `sluice lock --check` / `--enforce` is the dedicated drift gate.
 
 ## Base image identity
 
