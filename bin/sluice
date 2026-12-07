@@ -314,7 +314,7 @@ _SQUID_LOG_CAP=16777216
 # truncated view. An unreadable size counts as over: unknown must never pass a byte gate.
 _squid_log_over_cap() {
   local sz
-  sz="$(_root_exec "${1:-$container}" sh -c "wc -c < /var/log/squid/access.log" 2>/dev/null | tr -dc '0-9')" || sz=""
+  sz="$(_root_exec "$container" sh -c "wc -c < /var/log/squid/access.log" 2>/dev/null | tr -dc '0-9')" || sz=""
   [ -n "$sz" ] && [ "${#sz}" -le 15 ] || return 0
   [ "$(( 10#$sz - ${_RCPT_OFFSET:-0} ))" -gt "$_SQUID_LOG_CAP" ]
 }
