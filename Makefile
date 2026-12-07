@@ -3,7 +3,7 @@
 #                       runs boxes in a Linux VM, so this exercises the Linux behaviour CI checks.
 #   make test-nightly - the heavy nightly suites (lock/learn/runtimes/nix/agents/control-plane).
 #   make structure    - container-structure-test the base image (baked invariants: no sudo, uid 1000).
-#   make lint         - shellcheck the launcher (the correctness gate).
+#   make lint         - shellcheck the launcher and every other shipped/run shell script (the gate).
 #   make setup        - fetch the vendored bats submodules (after a fresh clone).
 #   make build        - assemble bin/sluice from src/*.sh (edit the slices, not bin/sluice).
 BATS := test/bats/bin/bats
@@ -81,8 +81,9 @@ structure:
 
 # shellcheck only (the correctness gate). shfmt was dropped: it expands the deliberate compact
 # one-liners and no flag preserves them, so it could never gate the launcher's hand-kept style.
+LINT_SH := bin/sluice $(wildcard core/*.sh scripts/*.sh) install.sh sluice-vm.sh terraform/startup.sh
 lint:
-	shellcheck -S warning bin/sluice
+	shellcheck -S warning $(LINT_SH)
 
 # advisory actionlint over .github/workflows - the same digest-pinned image as the scans.yml lane.
 lint-ci:
