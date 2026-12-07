@@ -51,11 +51,13 @@ load test_helper/common
 # forms stay engine-free.
 @test "egress: reordered --json --head/--profile resolve the engine, no RUNNER unbound-var leak" {
   local d; d="$(mktemp -d)"; printf 'SLUICE_ALLOW_DOMAINS=""\nSLUICE_RUN_CMD="true"\n' > "$d/sluice.config.sh"
+  # An engine name that cannot exist makes resolve_engine refuse by name, so reaching it is provable on
+  # any host (a runner with /usr/bin/docker would otherwise go on to "no running sandbox").
   for form in "--json --head" "--json --profile"; do
-    run env -u SLUICE_ENGINE PATH=/usr/bin:/bin:/usr/sbin:/sbin SLUICE_NO_BANNER=1 SLUICE_NO_UPDATE_CHECK=1 \
+    run env SLUICE_ENGINE=sluice-no-such-engine SLUICE_NO_BANNER=1 SLUICE_NO_UPDATE_CHECK=1 \
       bash -c "cd '$d' && '$SLUICE' egress $form 2>&1"
     refute_output --partial "RUNNER: unbound variable"
-    assert_output --partial "no container engine found"   # reached resolve_engine, as the live path must
+    assert_output --partial "SLUICE_ENGINE=sluice-no-such-engine not found"   # reached resolve_engine
   done
   rm -rf "$d"
 }
