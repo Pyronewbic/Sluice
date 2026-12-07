@@ -358,3 +358,33 @@ STUBS
   assert_output --partial "not allowing (wildcard over a public suffix or a single label): .com .github.io .localdomain"
   refute_output --regexp 'APPLIED:.*\.com( |$)'
 }
+
+# learn's config write rewrites the SLUICE_ALLOW_DOMAINS line in place. A value wrapped over several
+# lines would keep its tail and stop the config sourcing, so it must refuse and leave the file intact;
+# the common one-line forms (double, single, bare) are rewritten.
+_apply_allow() {   # $1 = config body, $2 = new value
+  local t="$BATS_TEST_TMPDIR/aa.sh" c="$BATS_TEST_TMPDIR/sluice.config.sh"
+  printf '%s\n' "$1" > "$c"
+  { echo 'set -euo pipefail'; echo 'die() { echo "[sluice] $*" >&2; exit 1; }'; echo '_tilde() { printf %s "$1"; }'
+    printf 'PROJECT_CONFIG=%q\n' "$c"; sed -n '/^apply_allowlist()/,/^}/p' "$ROOT/bin/sluice"
+    printf 'apply_allowlist %q\n' "$2"; } > "$t"
+  run bash "$t"
+}
+
+@test "learn: a multi-line SLUICE_ALLOW_DOMAINS is refused and the config left untouched" {
+  _apply_allow $'SLUICE_RUN_CMD="bash"\nSLUICE_ALLOW_DOMAINS="a.example.com\n  b.example.com"' "c.example.com"
+  assert_failure
+  assert_output --partial "spans several lines"
+  run grep -c 'b.example.com' "$BATS_TEST_TMPDIR/sluice.config.sh"; assert_output "1"
+  run grep -c 'c.example.com' "$BATS_TEST_TMPDIR/sluice.config.sh"; assert_output "0"
+}
+
+@test "learn: one-line allowlists in any quoting are rewritten, and no temp file is left" {
+  local body
+  for body in 'SLUICE_ALLOW_DOMAINS="a.example.com"   # note' "SLUICE_ALLOW_DOMAINS='a.example.com'" 'SLUICE_ALLOW_DOMAINS=a.example.com' 'SLUICE_ALLOW_DOMAINS='; do
+    _apply_allow "$body" "c.example.com"
+    assert_success
+    run grep -c '^SLUICE_ALLOW_DOMAINS="c.example.com"$' "$BATS_TEST_TMPDIR/sluice.config.sh"; assert_output "1"
+  done
+  [ -z "$(find "$BATS_TEST_TMPDIR" -maxdepth 1 -name '.sluice-tmp.*')" ]
+}
