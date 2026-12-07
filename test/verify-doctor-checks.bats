@@ -695,7 +695,7 @@ P
   printf 'SLUICE_RUN_CMD="bash"\nSLUICE_SECCOMP=bogus\n' > "$WORK/sluice.config.sh"
   run bash -c "cd '$WORK' && '$SLUICE' doctor --strict"
   assert_failure
-  assert_output --partial "needs attention"
+  assert_output --regexp 'items? needs? attention'   # 1 item needs / N items need (N varies with the host)
   run bash -c "cd '$WORK' && '$SLUICE' doctor"
   assert_success                                  # plain doctor stays report-only
 }
