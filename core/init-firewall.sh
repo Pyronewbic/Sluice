@@ -229,6 +229,13 @@ else
     echo "[firewall] FAIL: forward-proxy CONNECT (3128) reached a raw IP - egress filter bypassable" >&2
     exit 1
   fi
+  # Deny: a CONNECT smuggled through the plain-HTTP intercept (any ip:80 lands on 3129) must get squid's
+  # own 403. A tunnel there reaches any IP on port 80; the denial is local, so this needs no network.
+  _smug="$(timeout 6 bash -c 'exec 3<>/dev/tcp/1.1.1.1/80 && printf "CONNECT 1.1.1.1:80 HTTP/1.1\r\nHost: 1.1.1.1:80\r\n\r\n" >&3 && head -1 <&3' 2>/dev/null || true)"
+  case "$_smug" in
+    "HTTP/1.1 403"*) ;;
+    *) echo "[firewall] FAIL: a CONNECT via the plain-HTTP intercept was not refused - raw-IP tunnel open" >&2; exit 1 ;;
+  esac
   # Deny: a forged Host over plaintext HTTP to a non-allowlisted IP must NOT be forwarded. squid
   # intercepts :80 and authorizes by the client-supplied Host; host_verify_strict (squid.conf) refuses a
   # Host that doesn't resolve to the connected IP. -f so squid's 409 denial counts as blocked (non-zero);
