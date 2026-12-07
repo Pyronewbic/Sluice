@@ -33,6 +33,10 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
+      - name: Gate - tag on main, version matches, bin/sluice in sync
+        run: |
+          git fetch --no-tags origin main:refs/remotes/origin/main
+          bash scripts/release-gate.sh "$TAG" origin/main
       - name: Build deterministic source tarball + checksums
         run: |
           v="${TAG#v}"
@@ -45,6 +49,13 @@ jobs:
           echo "TARBALL=$tarball" >> "$GITHUB_ENV"
       - name: cosign sign-blob (keyless)
         run: cosign sign-blob --yes "$TARBALL" --bundle "${TARBALL}.cosign.bundle"
+      - name: Verify the signature just made, pinned to this workflow's identity
+        env:
+          WORKFLOW_REF: ${{ github.workflow_ref }}
+        run: |
+          cosign verify-blob "$TARBALL" --bundle "${TARBALL}.cosign.bundle" \
+            --certificate-identity "https://github.com/${WORKFLOW_REF}" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com
       - name: Create draft release (if missing) + attach signed artifacts
         env:
           GH_TOKEN: ${{ github.token }}
