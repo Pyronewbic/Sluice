@@ -907,7 +907,8 @@ _verify_chain_file() {
 
 # `sluice egress --verify`: walk the hash chain of the egress audit log; OK only if every line's
 # self-hash recomputes and its prev links to the previous line's self (genesis = 64 zeros). Exits
-# non-zero on the first break (tamper / reorder / truncation) - a CI integrity gate on the receipts.
+# non-zero on the first break (an edited, reordered or removed-from-the-middle record). Dropping the
+# TAIL or deleting the whole log still verifies: only a head pinned elsewhere (--head) catches those.
 cmd_egress_verify() {
   # Parse the one optional flag strictly (mirrors cmd_scan/_drift_report): a typo'd gate flag must die,
   # not silently downgrade to the human path at exit 0 (a CI 'egress --verify --jsonn' would lose its JSON).
@@ -918,10 +919,10 @@ cmd_egress_verify() {
     *)      die "usage: sluice egress --verify [--json]" ;;
   esac
   local log="${XDG_STATE_HOME:-$HOME/.local/state}/sluice/$slug/egress-log.jsonl"
-  # No log = an empty chain: trivially intact (0 records), exit 0 - unchanged.
+  # No log = an empty chain: trivially intact (0 records), exit 0. A deleted log looks identical, so say so.
   if [ ! -f "$log" ]; then
-    if [ "$json" = 1 ]; then echo '{"schema":"sluice.egress-verify/v1","verified":true,"records":0,"broken_line":null,"reason":null}'
-    else echo "[sluice] no egress log yet at $(_tilde "$log")." >&2; fi
+    if [ "$json" = 1 ]; then echo '{"schema":"sluice.egress-verify/v1","verified":true,"records":0,"broken_line":null,"reason":"no-log"}'
+    else echo "[sluice] no egress log at $(_tilde "$log") - nothing to verify (a deleted log looks the same; compare 'sluice egress --head' with a pinned head)." >&2; fi
     return 0
   fi
   if _verify_chain_file "$log"; then

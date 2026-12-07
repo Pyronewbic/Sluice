@@ -48,8 +48,9 @@ is what turns tamper-*evident* into non-repudiation.
 
 `--verify` alone has a known ceiling, stated in the [threat model](../THREAT_MODEL.md#egress-receipts-what-they-attest-and-dont):
 it detects an edit *within* a chain, but a host with write access to the log can rebuild the **whole**
-chain consistently, and the rebuilt chain verifies. What that attack cannot do is reproduce a head you
-already published somewhere else.
+chain consistently, and the rebuilt chain verifies. The same holds for dropping the newest records or
+deleting the log outright: a missing log verifies as an empty chain (`"reason":"no-log"` in the JSON).
+What none of those can do is reproduce a head you already published somewhere else.
 
 `--head` prints the current head - the last record's `self` - so you can pin it:
 

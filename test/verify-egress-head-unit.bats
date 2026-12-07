@@ -21,6 +21,7 @@ _last_self() { sed -n 's/.*,"self":"\([0-9a-f]*\)"}$/\1/p' "$LOG" | tail -1; }
 # bats' bare `run` folds stderr into $output, which would let commentary satisfy a head assertion.
 _head_out() { cmd_egress_head "$@" 2>/dev/null; }
 _head_err() { cmd_egress_head "$@" 2>&1 >/dev/null; }      # order matters: dup, then redirect
+_verify_err() { cmd_egress_verify "$@" 2>&1 >/dev/null; }
 
 @test "egress --head: an empty chain pins genesis, exit 0 (not an error)" {
   [ ! -f "$LOG" ]                        # precondition: the no-log case is what we are exercising
@@ -109,4 +110,19 @@ _head_err() { cmd_egress_head "$@" 2>&1 >/dev/null; }      # order matters: dup,
   run _head_out --jsonn
   assert_failure
   refute_output --partial "$(_last_self)"
+}
+
+# --verify on a missing log keeps its documented empty-chain contract (exit 0), but must not read as an
+# attested run: the JSON says no log was found and the human line points at head pinning.
+@test "egress --verify: a missing log is reported as no-log, not as a verified chain of records" {
+  [ ! -f "$LOG" ]
+  run cmd_egress_verify --json
+  assert_success
+  assert_output '{"schema":"sluice.egress-verify/v1","verified":true,"records":0,"broken_line":null,"reason":"no-log"}'
+  run _verify_err
+  assert_output --partial "a deleted log looks the same"
+  assert_output --partial "sluice egress --head"
+  _rec a.example.com                     # positive control: with a real record, reason is null again
+  run cmd_egress_verify --json
+  assert_output --partial '"records":1,"broken_line":null,"reason":null'
 }
