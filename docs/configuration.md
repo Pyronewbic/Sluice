@@ -61,7 +61,7 @@ minimal config is just a `SLUICE_RUN_CMD`.
 - `SLUICE_PIN` - `=1` builds from `sluice.pin` (written by `sluice lock --pin`): the recorded base
   digest + exact package versions, replayed and then **verified** against `sluice.lock` (the build
   fails closed on any drift). Requires a `sluice.pin`; `sluice update` re-resolves and re-pins. See
-  [supply-chain](supply-chain.md#sluice-lock-pin-a-replay-manifest).
+  [supply-chain](supply-chain.md#sluice-lock---pin-a-replay-manifest).
 
 ## Egress (runtime; default-DROP otherwise)
 
@@ -83,7 +83,10 @@ What the filter guarantees - and does not - is in
   refuse to run on a crossed ceiling (`forbid <knob>`, `deny-ip` (bidirectional CIDR overlap),
   `max-allow-ips`, `max-allow-ips-bytes`, `max-hard-cap-bytes`, `forbid-laundering`, `strict-unknown`,
   `require-signed-base`). Also read from `~/.config/sluice/policy.conf` and a root-owned
-  `/etc/sluice/policy.conf` (the org's managed policy). Full reference: [policy.md](policy.md).
+  `/etc/sluice/policy.conf` (the org's managed policy). Authenticate a URL-served policy with
+  `SLUICE_POLICY_SHA256` (pin the body), or `SLUICE_POLICY_SIG` + `SLUICE_POLICY_IDENTITY`
+  (+ `SLUICE_POLICY_ISSUER`) for a cosign signature; `SLUICE_POLICY_REQUIRE=1` refuses an
+  unauthenticated one. Full reference: [policy.md](policy.md).
 - `SLUICE_BUMP_DOMAINS`, `SLUICE_BUMP_URLS` - scoped TLS interception, opt-in and off by
   default: listed hosts are decrypted so squid can filter by `SLUICE_BUMP_URLS` url_regex;
   every other host is spliced, never decrypted. Weigh it first:
