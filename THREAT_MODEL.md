@@ -76,7 +76,8 @@ The guarantees below hold only while these do:
   allowlisted, so the check always runs) or a direct-IP connection is reachable, asserts the IPv4
   `OUTPUT` policy is actually `DROP`, and asserts IPv6 egress is closed (the v6 stack absent, or
   `disable_ipv6` set, or `ip6tables` `OUTPUT` `DROP`) - so a silently-failed default-DROP can't leave
-  egress open while the box reports `ready`.
+  egress open while the box reports `ready`. The launcher execs nothing into a box until it has
+  reported `ready`; a box that exits or stays silent past the boot timeout is refused.
 - **IP-literal / DNS / IPv6 bypasses** -> a direct-IP HTTPS connection has no SNI ->
   terminated (and ledgered: the receipt + `sluice egress` count denied raw-IP requests, so a probe
   is visible, not just dropped); an intercepted plaintext-HTTP request is allowed by `Host`, which squid verifies against

@@ -428,12 +428,27 @@ EOF
 
   echo "[sluice] starting $container ..."
   runtime_run --name "$container" "${run_args[@]}" "$tag" >/dev/null
-  local tries=60; [ "$RUNNER" != "$ENGINE" ] && tries=120   # a Kata micro-VM takes longer to boot
+  wait_ready "$container" || die "container did not report ready - see: sluice logs"
+}
+
+# The entrypoint prints its ready line only after the firewall and its self-tests pass, so a box that
+# never says ready is refused rather than used. Output is captured, not piped into grep -q: under
+# pipefail an early grep exit can SIGPIPE the producer and read a ready box as not ready.
+wait_ready() {
+  local c="$1" tries=180 out st
+  [ "$RUNNER" != "$ENGINE" ] && tries=360   # a Kata micro-VM takes longer to boot
   for _ in $(seq 1 "$tries"); do
-    "$RUNNER" logs "$container" 2>&1 | grep -q "\[sluice\] ready" && break
+    out="$("$RUNNER" logs "$c" 2>&1)" || out=""
+    case "$out" in *"[sluice] ready"*) return 0 ;; esac
+    st="$("$RUNNER" ps --filter "name=$c" --filter status=running --format '{{.Names}}' 2>/dev/null)" || st=""
+    case "
+$st
+" in *"
+$c
+"*) ;; *) return 1 ;; esac   # exited during boot: fail now, not after the full wait
     sleep 0.5
   done
-  running || die "container failed to come up - see: sluice logs"
+  return 1
 }
 
 # run_prelaunch before the warm-box short-circuit: SLUICE_ENV forwards at exec time, so a session
