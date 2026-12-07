@@ -146,7 +146,7 @@ _tilde() { printf '%s' "$1"; }
 die() { printf 'DIE:%s\n' "$*" >&2; exit 7; }      # record + exit, like the real die
 E_RED=''; E_YEL=''; E_DIM=''; E_RST=''
 STUBS
-  sed -n '/^_ip2int()/,/^}/p; /^_ip_in_cidr()/,/^}/p; /^_policy_denied_host()/,/^}/p; /^_allow_covers_denied()/,/^}/p; /^laundering_host()/,/^}/p; /^policy_evaluate()/,/^}/p; /^apply_policy()/,/^}/p' "$ROOT/bin/sluice" >> "$t"
+  sed -n '/^_ip2int()/,/^}/p; /^_ptok_[a-z]*()/,/^}/p; /^_ip_in_cidr()/,/^}/p; /^_policy_denied_host()/,/^}/p; /^_allow_covers_denied()/,/^}/p; /^laundering_host()/,/^}/p; /^policy_evaluate()/,/^}/p; /^apply_policy()/,/^}/p' "$ROOT/bin/sluice" >> "$t"
   printf '%s\n' "$call" >> "$t"
 }
 

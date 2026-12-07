@@ -242,11 +242,14 @@ The guarantees below hold only while these do:
    (no `SLUICE_ENV`/`SLUICE_PRELAUNCH`/state dirs), **ephemeral** (a throwaway container, torn down
    after), loudly warned + confirm-gated, and never the default. Non-HTTP ports and IPv6 stay
    default-DROP. Use it only on code you trust.
-10. **`SLUICE_POLICY_URL` is host-trusted and additive.** It's fetched on the **host** (before the box
-    locks down) and can only **add** allowlist hosts - it never weakens the non-HTTP/IPv6/non-root/
-    direct-IP guarantees. But the hosts it adds carry the same **allowed-host laundering** risk as any
-    allowlist entry (item 2), and a malicious policy URL could add an exfil host - so point it only at a
-    URL you control, same trust class as `SLUICE_PRELAUNCH` (you author the config).
+10. **`SLUICE_POLICY_URL` can add hosts.** It's fetched on the **host** (before the box locks down).
+    Every policy token is shape-checked at parse time (a hostname, an IPv4 CIDR, or a `SLUICE_*` name);
+    anything else is dropped and refused, so policy text is never evaluated as shell. A policy can
+    `deny`, `forbid`, and cap, and it never weakens the non-HTTP/IPv6/non-root/direct-IP guarantees. But
+    the hosts it adds carry the same **allowed-host laundering** risk as any allowlist entry (item 2), so
+    an unauthenticated URL could add an exfil host: pin it (`SLUICE_POLICY_SHA256`) or sign it
+    (`SLUICE_POLICY_SIG`, see [docs/policy.md](docs/policy.md#signing)), or point it only at a URL you
+    control.
 
 ## Scoped TLS interception (opt-in, off by default)
 
@@ -308,7 +311,8 @@ audit possible, and `SLUICE_EGRESS_MAX_BYTES` (whole-box) plus `SLUICE_EGRESS_HO
 can gate CI on volume. These volume gates are **detective** - they surface and fail CI after the fact;
 they do not stop bytes leaving mid-flight. An org can enforce a
 deny-capable [central policy](docs/policy.md) that a developer's local config cannot loosen; that
-policy is tamper-resistant only via its root-owned deployment, not by sluice itself (signing: v2.1).
+policy is tamper-resistant via its root-owned deployment, and a URL-served one can be pinned or
+cosign-verified ([signing](docs/policy.md#signing)).
 
 ---
 

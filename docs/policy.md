@@ -2,8 +2,8 @@
 
 A policy an organization controls that the running box's local `sluice.config.sh` cannot loosen:
 it can **add** and **deny** allowlist hosts and **refuse to run** when local config crosses a ceiling.
-Inert unless a policy is configured. Signing is planned (v2.1); today integrity rests on the source
-(see [the managed-mode boundary](#managed-mode-the-honest-boundary)).
+Inert unless a policy is configured. A URL-served policy can be [pinned or signed](#signing); see
+[the managed-mode boundary](#managed-mode-the-honest-boundary) for what that does and does not protect.
 
 A local config that opens a direct-IP **supernet** containing a denied address is refused
 **pre-build** - no box is ever started - and the violated directive is named:
@@ -35,7 +35,8 @@ silently fall back to local-only.
 ## Format
 
 Plain text, one directive per line, `#` comments. A bare host is `allow` (back-compat with the v1
-host-list). Unknown directives warn and are ignored (or refuse, under `strict-unknown`).
+host-list). Unknown directives warn and are ignored (or refuse, under `strict-unknown`). Every value
+must be a hostname, an IPv4 CIDR, or a `SLUICE_*` name; a malformed value is a hard refusal.
 
 ```
 # egress
