@@ -64,8 +64,13 @@ _verify_agent() {
     || { echo "build failed for $name"; cat "$BATS_TEST_TMPDIR/$name.log" >&3 2>/dev/null || true; rm -rf "$(dirname "$work")"; return 1; }
 
   # 1. the CLI binary installed from the npm package + is on PATH
-  ( cd "$work" && "$SLUICE" run sh -lc "command -v $bin >/dev/null" ) >/dev/null 2>&1 \
-    || { echo "$bin NOT on PATH after installing the preset's npm package"; _agent_teardown "$c" "$work"; return 1; }
+  #    On failure, show the box's own view (PATH, the npm prefix and its bin dir) instead of discarding it.
+  local pathout
+  if ! pathout="$( cd "$work" && "$SLUICE" run sh -lc "command -v $bin" 2>&1 )"; then
+    echo "$bin NOT on PATH after installing the preset's npm package; sluice run said: $pathout"
+    ( cd "$work" && "$SLUICE" run sh -lc 'echo "PATH=$PATH"; p="$(npm prefix -g 2>&1)"; echo "npm prefix -g: $p"; ls -la "$p/bin" 2>&1 | head -20' ) 2>&1 | sed 's/^/  box: /'
+    _agent_teardown "$c" "$work"; return 1
+  fi
 
   # 2. every declared API host is reachable through the proxy.
   #    Reachable == a connection was established (num_connects>=1): DNS resolved AND the TCP/TLS
