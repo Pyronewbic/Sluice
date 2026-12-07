@@ -13,6 +13,16 @@ cmd_egress() {
     fi
     return 2
   fi
+  # A byte gate over a log bigger than the read cap would total only its newest slice, so request spam
+  # could push a large upload out of view. With a gate configured, that is unknown: fail closed.
+  if { [ -n "${SLUICE_EGRESS_MAX_BYTES:-}" ] || [ -n "${SLUICE_EGRESS_HOST_BUDGETS:-}" ]; } && _squid_log_over_cap; then
+    if [ "$mode" = --json ]; then
+      printf '{"schema":"sluice.egress/v1","box":"%s","unavailable":true,"reason":"log-over-cap"}\n' "$(_json_esc "$container")"
+    else
+      echo "[sluice] ${E_YEL:-}egress byte totals unknown${E_RST:-} - the in-box log exceeds the $(_human_bytes "$_SQUID_LOG_CAP") read cap; failing the byte gate closed (sluice rebuild resets the log)." >&2
+    fi
+    return 2
+  fi
   TAB="$(printf '\t')"
   # SLUICE_EGRESS_MAX_BYTES: a volume budget on what LEFT the box (tx to reached hosts). Over the cap,
   # this command exits non-zero so CI can gate it - bounds how much can be laundered through an
