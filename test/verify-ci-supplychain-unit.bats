@@ -255,3 +255,22 @@ _sha256_file() {
   done
   [ "$n" -eq 3 ]
 }
+
+# publish-base's Mode step decides whether a run may move :latest or a frozen version tag. Its shell is
+# lifted out of the workflow and executed for each trigger shape, so the guard is tested as it runs.
+_mode() {   # $1 event, $2 ref_type, $3 ref -> prints the mode or fails
+  local body out="$BATS_TEST_TMPDIR/gh_out"
+  body="$(awk '/^      - name: Mode \(release/{f=1} f&&/^        run: \|/{r=1; next} r&&/^      - name: /{exit} r{print}' "$ROOT/.github/workflows/publish-base.yml" | sed 's/^          //')"
+  [ -n "$body" ] || return 99
+  : > "$out"
+  EVENT="$1" REF_TYPE="$2" REF="$3" GITHUB_OUTPUT="$out" bash -c "$body" || return $?
+  cat "$out"
+}
+
+@test "supplychain: publish-base refreshes only from main and releases only on a tag push" {
+  run _mode push tag refs/tags/v1.0.0;                      assert_success; assert_output "mode=release"
+  run _mode schedule branch refs/heads/main;                assert_success; assert_output "mode=refresh"
+  run _mode workflow_dispatch branch refs/heads/main;       assert_success; assert_output "mode=refresh"
+  run _mode workflow_dispatch branch refs/heads/feature-x;  assert_failure; assert_output --partial "refresh only from main"
+  run _mode workflow_dispatch tag refs/tags/v1.0.0;         assert_failure; assert_output --partial "repush a frozen version tag"
+}
