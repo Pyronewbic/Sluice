@@ -46,6 +46,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0   # the release gate checks the tag is an ancestor of main
       - uses: docker/setup-qemu-action@1f40c72289eff860ee54a304f1438e3cff362e0a # v3.7.0 (arm64 emulation for build + structure test)
       - uses: docker/setup-buildx-action@37fe631027851001ddb9b187196cc803df7f5f0e # v4.3.0
       - uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
@@ -60,6 +61,7 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           REF_TYPE: ${{ github.ref_type }}
+          REF: ${{ github.ref }}
         run: |
           set -euo pipefail
           # A workflow_dispatch can be launched FROM a tag ref; keying release on ref_type alone would
@@ -69,7 +71,20 @@ jobs:
             exit 1
           fi
           # Release only on an actual TAG PUSH; schedule and branch dispatch are gated refreshes.
-          if [ "$EVENT" = push ] && [ "$REF_TYPE" = tag ]; then echo "mode=release"; else echo "mode=refresh"; fi >> "$GITHUB_OUTPUT"
+          if [ "$EVENT" = push ] && [ "$REF_TYPE" = tag ]; then echo "mode=release" >> "$GITHUB_OUTPUT"; exit 0; fi
+          # A refresh moves the signed :latest, so it builds main only: a dispatch from another branch would
+          # publish that branch's unreviewed core/ under a signature (clients without cosign take it).
+          if [ "$REF" != refs/heads/main ]; then
+            echo "::error::refresh only from main (got $REF) - refusing to publish another branch as :latest"
+            exit 1
+          fi
+          echo "mode=refresh" >> "$GITHUB_OUTPUT"
+
+      - name: Release gate (tag on main, version matches, bin/sluice in sync)
+        if: steps.mode.outputs.mode == 'release'
+        env:
+          TAG: ${{ github.ref_name }}
+        run: bash scripts/release-gate.sh "$TAG" origin/main
 
       # --- build + push the multi-arch base ONCE to a throwaway :candidate pointer, capturing the index
       #     digest. Every gate below evaluates THIS exact digest; :latest / :vX are only re-tagged onto it
