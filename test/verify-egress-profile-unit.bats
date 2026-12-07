@@ -176,3 +176,15 @@ _raw() { mkdir -p "$(dirname "$LOG")"; printf '%s\n' "$1" > "$LOG"; }
   refute_output --partial "MAX_BYTES=-"            # never suggest a negative (gate-disabling) value
   assert_output --partial "implausibly large"      # the clamped, honest message instead
 }
+
+# The writer side of the same bug: the receipt's totals.bytes and egress_tx_total summed with awk
+# `print`, which formats through OFMT (%.6g), so an older mawk (Debian/Ubuntu 1.3.4-20200120, what CI
+# runs) wrote 5e+09. The byte gate's digit check then read that as 0 and passed a 5 GB run.
+@test "receipt + byte total: a run over 2 GiB is recorded and summed as an exact integer" {
+  _run1 big.example.com 5000000000
+  run grep -o '"totals":{[^}]*}' "$LOG"
+  assert_output '"totals":{"reached":1,"blocked":0,"bytes":5000000000}'
+  _squid_log() { printf '1.0 10.0.0.2 TCP_TUNNEL/200 CONNECT x ssl_sni=big.example.com tx=5000000000 rx=1\n'; }
+  run egress_tx_total
+  assert_output "5000000000"
+}

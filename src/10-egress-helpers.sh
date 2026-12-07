@@ -136,7 +136,7 @@ denied_ip_requests() {
       else { h=url; sub(/:[0-9]+$/,"",h); host=h }
       # Spelled out, not {3}: mawk builds without --re-interval never match a brace repeat.
       if (host ~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/) n++;
-    } END { print n+0 }'
+    } END { printf "%.0f\n", n }'
 }
 
 # Per-host egress rows for the receipt + `sluice egress`: one awk pass over the (offset-aware) proxy
@@ -220,7 +220,7 @@ egress_tx_total() {
       if (status ~ /NONE_NONE/ || status ~ /TCP_DENIED/ || status ~ /\/000/) next;   # blocked: did not leave
       for (i=1;i<=NF;i++) if ($i ~ /^tx=/) tx=substr($i,4)+0;
       total += tx;
-    } END { print total+0 }'
+    } END { printf "%.0f\n", total }'
 }
 
 # Bytes SENT OUT keyed by reached host: "<host>\t<tx>". Same exfil-direction measure as egress_tx_total
