@@ -281,6 +281,6 @@ _mode() {   # $1 event, $2 ref_type, $3 ref -> prints the mode or fails
   run bash -c "grep -hoE 'uses: [^@ ]+@[0-9a-f]{40}' \"$ROOT\"/.github/workflows/*.yml | sort -u | awk '{split(\$2,a,\"@\"); n[a[1]]++} END{for (k in n) if (n[k]>1) print k}'"
   assert_success
   assert_output ""
-  run bash -c "grep -hcE 'uses: [^@ ]+@[0-9a-f]{40}' \"$ROOT\"/.github/workflows/*.yml | paste -sd+ - | bc"
+  run bash -c "grep -hoE 'uses: [^@ ]+@[0-9a-f]{40}' \"$ROOT\"/.github/workflows/*.yml | wc -l | tr -d ' '"
   [ "$output" -gt 10 ]   # control: the scan really saw the pins
 }
