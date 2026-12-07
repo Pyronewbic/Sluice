@@ -3,7 +3,7 @@
 # setup_file runs the full sequential workflow once on an image with apk+npm+pip+go+cargo inventory
 # and captures every output/exit-code; the @tests assert the captures. Ported from verify-lock.sh.
 # Heavy (builds python+go+rust) - nightly, not the PR gate. jq-structural checks skip without jq;
-# the --scan leg skips without grype/trivy.
+# the --scan leg skips without grype.
 load test_helper/common
 
 setup_file() {
@@ -37,12 +37,10 @@ CFG
   ( cd "$WORK/lock" && "$SLUICE" lock ) >/dev/null 2>&1 || true   # relock clears it
   rc=0; ( cd "$WORK/lock" && "$SLUICE" lock --check ) >/dev/null 2>&1 || rc=$?; echo "$rc" > "$WORK/checkrelock.rc"
 
-  # 4. --sbom determinism + purls ; 4b. __sbom <image> ; 4c. spdx + cyclonedx default
+  # 4. --sbom determinism + purls ; 4b. __sbom <image> ; 4c. explicit --format cyclonedx
   ( cd "$WORK/lock" && "$SLUICE" lock --sbom ) > "$WORK/s1.txt" 2>/dev/null || true
   ( cd "$WORK/lock" && "$SLUICE" lock --sbom ) > "$WORK/s2.txt" 2>/dev/null || true
   "$SLUICE" __sbom sluice-lock > "$WORK/sbomimg.txt" 2>/dev/null || true
-  ( cd "$WORK/lock" && "$SLUICE" lock --sbom --format spdx ) > "$WORK/spdx1.txt" 2>/dev/null || true
-  ( cd "$WORK/lock" && "$SLUICE" lock --sbom --format spdx ) > "$WORK/spdx2.txt" 2>/dev/null || true
   ( cd "$WORK/lock" && "$SLUICE" lock --sbom --format cyclonedx ) > "$WORK/cyclonedx.txt" 2>/dev/null || true
 
   # 4d. --enforce: passes in sync, gates on drift, refuses a stale image
@@ -58,8 +56,8 @@ CFG
   ( cd "$WORK/lock" && "$SLUICE" lock ) >/dev/null 2>&1 || true
 
   # 5. --scan (gated on a host scanner). A2: the exit contract is normalized across scanners
-  # (0 clean, 3 gate tripped, 4 scanner failed to run) because grype/trivy disagree on raw codes.
-  if command -v grype >/dev/null 2>&1 || command -v trivy >/dev/null 2>&1; then
+  # (0 clean, 3 gate tripped, 4 scanner failed to run) because grype's raw codes conflate them.
+  if command -v grype >/dev/null 2>&1; then
     ( cd "$WORK/lock" && "$SLUICE" lock --scan --json ) > "$WORK/scan.json" 2>/dev/null || true
     # A2: report-only (no --fail-on) is clean -> exactly 0, regardless of the planted CVE.
     rc=0; ( cd "$WORK/lock" && "$SLUICE" lock --scan ) >/dev/null 2>&1 || rc=$?; echo "$rc" > "$WORK/scan_reportonly.rc"
@@ -67,13 +65,11 @@ CFG
     rc=0; ( cd "$WORK/lock" && "$SLUICE" lock --scan --fail-on high ) >/dev/null 2>&1 || rc=$?; echo "$rc" > "$WORK/scan_failon.rc"
     # A2: force the scanner to fail to RUN (DB cache path is a regular file, so its DB dir can't be
     # made) -> the distinct "scanner failed" code 4, NOT a gate trip. Best-effort: some builds bundle a
-    # DB and ignore the env; the leg skips (rc!=4 and !=0) rather than flaking. Both env families set so
-    # it works under whichever scanner is present.
+    # DB and ignore the env; the leg skips (rc!=4 and !=0) rather than flaking.
     : > "$WORK/notadir"
     rc=0; ( cd "$WORK/lock" && GRYPE_DB_AUTO_UPDATE=false GRYPE_DB_VALIDATE_AGE=false GRYPE_DB_CACHE_DIR="$WORK/notadir" \
-                               TRIVY_SKIP_DB_UPDATE=true TRIVY_CACHE_DIR="$WORK/notadir" \
                                "$SLUICE" lock --scan --fail-on high ) >/dev/null 2>&1 || rc=$?; echo "$rc" > "$WORK/scan_broken.rc"
-    command -v grype >/dev/null 2>&1 && echo grype > "$WORK/scanner.name" || echo trivy > "$WORK/scanner.name"
+    echo grype > "$WORK/scanner.name"
     echo present > "$WORK/scanner"
   else
     echo absent > "$WORK/scanner"
@@ -177,16 +173,6 @@ teardown_file() {
   grep -q 'pkg:cargo/ripgrep@' "$WORK/s1.txt"
 }
 @test "lock: __sbom <image> matches lock --sbom (attestation codepath)" { cmp -s "$WORK/sbomimg.txt" "$WORK/s1.txt"; }
-@test "lock --sbom --format spdx: valid SPDX 2.3, deterministic, shared purls" {
-  command -v jq >/dev/null && jq -e '.spdxVersion=="SPDX-2.3" and (.packages|length>0)' < "$WORK/spdx1.txt" >/dev/null
-  grep -q 'pkg:apk/wolfi/ripgrep@' "$WORK/spdx1.txt"
-  grep -q 'pkg:cargo/ripgrep@' "$WORK/spdx1.txt"
-  cmp -s "$WORK/spdx1.txt" "$WORK/spdx2.txt"
-}
-@test "lock --sbom --format spdx: records the base image identity (B8)" {
-  command -v jq >/dev/null || skip "jq absent"
-  jq -e 'any(.annotations[]; .comment|startswith("sluice:base "))' < "$WORK/spdx1.txt" >/dev/null
-}
 @test "lock --sbom --format cyclonedx == bare --sbom (default unchanged)" { cmp -s "$WORK/cyclonedx.txt" "$WORK/s1.txt"; }
 
 @test "lock --enforce: passes in sync" { [ "$(cat "$WORK/enforce_insync.rc")" = 0 ]; }
@@ -209,7 +195,7 @@ teardown_file() {
   [ "$(cat "$WORK/scan_failon.rc")" != 0 ]
 }
 # A2: the normalized exit contract (0 clean / 3 gate tripped / 4 scanner failed), exercised under
-# whichever scanner is installed - grype and trivy disagree on raw codes, so sluice flattens them.
+# the installed grype - its raw codes conflate a gate trip with a DB error, so sluice flattens them.
 @test "lock --scan A2: report-only is exactly 0 (clean), despite the planted CVE" {
   [ "$(cat "$WORK/scanner")" = present ] || skip "no host scanner"
   [ "$(cat "$WORK/scan_reportonly.rc")" = 0 ]

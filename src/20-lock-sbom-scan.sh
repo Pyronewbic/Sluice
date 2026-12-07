@@ -694,22 +694,26 @@ cmd_lock_diff()  { _drift_report 0 "" "$@"; }
 # the committed lock, not bit-reproducibility (Wolfi apk is a rolling repo).
 cmd_lock_enforce() { _drift_report 1 strict "$@"; }
 
-# `sluice lock --sbom [--format cyclonedx|spdx]`: a deterministic SBOM (apk + npm + pip + gem + go +
+# `sluice lock --sbom`: a deterministic CycloneDX 1.6 SBOM (apk + npm + pip + gem + go +
 # cargo purls) to stdout. Assembled in-image (jq lives there); apk components carry their SHA-1 integrity
 # hash (the db's Q1 checksum, hex-decoded). No timestamp/serial + purl-sorted so it's byte-stable;
-# base/toolver/tag via env. Default CycloneDX 1.6; --format spdx emits the same package set as SPDX 2.3.
+# base/toolver/tag via env. Other formats: convert this output with a dedicated SBOM tool.
 cmd_sbom() {
   local fmt=cyclonedx
   while [ "$#" -gt 0 ]; do
     case "$1" in
-      --format)   fmt="${2:-}"; [ -n "$fmt" ] || die "usage: sluice lock --sbom [--format cyclonedx|spdx]"; shift ;;
+      --format)   fmt="${2:-}"; [ -n "$fmt" ] || die "usage: sluice lock --sbom [--format cyclonedx]"; shift ;;
       --format=*) fmt="${1#--format=}" ;;
-      *)          die "usage: sluice lock --sbom [--format cyclonedx|spdx]" ;;
+      *)          die "usage: sluice lock --sbom [--format cyclonedx]" ;;
     esac
     shift
   done
-  case "$fmt" in cyclonedx|spdx) ;; *) die "invalid --sbom format '$fmt' (cyclonedx|spdx)" ;; esac
-  maybe_build; _sbom_for "$tag" "$fmt"
+  case "$fmt" in
+    cyclonedx) ;;
+    spdx) die "--format spdx was removed: convert the CycloneDX output with a dedicated SBOM tool (e.g. syft convert)" ;;
+    *)    die "invalid --sbom format '$fmt' (cyclonedx)" ;;
+  esac
+  maybe_build; _sbom_for "$tag"
 }
 
 # Emit the CycloneDX SBOM for an arbitrary image ref (introspected in-image). cmd_sbom passes the built
@@ -719,7 +723,7 @@ _sbom_for() {
   baseref="${SLUICE_BASE_IMAGE:-cgr.dev/chainguard/wolfi-base}"
   bdig="$("$ENGINE" image inspect "$baseref" --format '{{ if .RepoDigests }}{{ index .RepoDigests 0 }}{{ end }}' 2>/dev/null || true)"
   "$ENGINE" run --rm -i -e "SBOM_BASE=${bdig:-$baseref}" -e "SBOM_TOOLVER=$SLUICE_VERSION" -e "SBOM_IMAGE=$img" \
-    -e "SBOM_FORMAT=${2:-cyclonedx}" --entrypoint sh "$img" 2>/dev/null <<'SBOM'
+    --entrypoint sh "$img" 2>/dev/null <<'SBOM'
 SBOM_ARCH="$(apk --print-arch 2>/dev/null || uname -m)"; export SBOM_ARCH
 {
   # apk: name, version, and the Q1<base64-sha1> checksum decoded to hex (4th field; empty if undecodable).
@@ -745,35 +749,21 @@ SBOM_ARCH="$(apk --print-arch 2>/dev/null || uname -m)"; export SBOM_ARCH
                   elif .eco=="cargo" then "pkg:cargo/"+.name+"@"+.version
                   else                    "pkg:gem/"+.name+"@"+.version end ) ]
     | unique_by(.purl) ) as $pkgs
-  | if env.SBOM_FORMAT=="spdx"
-    then { spdxVersion:"SPDX-2.3", dataLicense:"CC0-1.0", SPDXID:"SPDXRef-DOCUMENT",
-           name:env.SBOM_IMAGE, documentNamespace:("https://sluice.invalid/"+env.SBOM_IMAGE),
-           creationInfo:{ created:"1970-01-01T00:00:00Z", creators:[ "Tool: sluice-"+env.SBOM_TOOLVER ] },
-           annotations:[ { annotationType:"OTHER", annotationDate:"1970-01-01T00:00:00Z",
-                           annotator:("Tool: sluice-"+env.SBOM_TOOLVER), comment:("sluice:base "+env.SBOM_BASE) } ],
-           packages:[ $pkgs[] | { SPDXID:("SPDXRef-Package-"+(.purl|gsub("[^A-Za-z0-9.-]";"-"))),
-                                  name:.name, versionInfo:.version, downloadLocation:"NOASSERTION",
-                                  externalRefs:[ { referenceCategory:"PACKAGE-MANAGER", referenceType:"purl", referenceLocator:.purl } ] }
-                              + ( if (.hash // "") != "" then { checksums:[ { algorithm:"SHA1", checksumValue:.hash } ] } else {} end ) ],
-           relationships:[ $pkgs[] | { spdxElementId:"SPDXRef-DOCUMENT", relationshipType:"DESCRIBES",
-                                       relatedSpdxElement:("SPDXRef-Package-"+(.purl|gsub("[^A-Za-z0-9.-]";"-"))) } ] }
-    else { bomFormat:"CycloneDX", specVersion:"1.6", version:1,
+  | { bomFormat:"CycloneDX", specVersion:"1.6", version:1,
            metadata:{
              tools:{ components:[ { type:"application", name:"sluice", version:env.SBOM_TOOLVER } ] },
              component:{ type:"container", name:env.SBOM_IMAGE,
                          properties:[ { name:"sluice:base", value:env.SBOM_BASE } ] } },
            components: [ $pkgs[] | { type:"library", "bom-ref":.purl, name:.name, version:.version, purl:.purl }
-                                   + ( if (.hash // "") != "" then { hashes:[ { alg:"SHA-1", content:.hash } ] } else {} end ) ] }
-    end'
+                                   + ( if (.hash // "") != "" then { hashes:[ { alg:"SHA-1", content:.hash } ] } else {} end ) ] }'
 SBOM
 }
 
-# `sluice lock --scan [--json] [--fail-on <sev>]`: vuln-scan the box's SBOM with a HOST scanner (grype,
-# else trivy - never baked, same as cosign-verify). Report-only by default; --fail-on <severity>
+# `sluice lock --scan [--json] [--fail-on <sev>]`: vuln-scan the box's SBOM with the HOST's grype
+# (never baked, same as cosign-verify). Report-only by default; --fail-on <severity>
 # (negligible|low|medium|high|critical) makes it a CI gate.
-# Exit contract (normalized across scanners, since grype/trivy disagree on raw codes - grype exits 2 on
-# a gated finding but 1 on a DB error, trivy exits 1 on a gated finding): 0 = clean, 3 = gate tripped
-# (a finding at/above --fail-on), 4 = scanner failed to run (DB/catalog/parse error). Documented in
+# Exit contract (grype's raw codes conflate: 2 on a gated finding, 1 on a DB/catalog error): 0 = clean,
+# 3 = gate tripped (a finding at/above --fail-on), 4 = scanner failed to run. Documented in
 # docs/supply-chain.md.
 cmd_scan() {
   local json=0 failon=""
@@ -790,11 +780,7 @@ cmd_scan() {
     case "$failon" in negligible|low|medium|high|critical) ;; *) die "invalid --fail-on '$failon' (negligible|low|medium|high|critical)" ;; esac
   fi
 
-  # Prefer grype (CycloneDX-native); trivy had a 2026 supply-chain compromise, so only as a fallback.
-  local scanner=""
-  if   command -v grype >/dev/null 2>&1; then scanner=grype
-  elif command -v trivy >/dev/null 2>&1; then scanner=trivy; fi
-  if [ -z "$scanner" ]; then
+  if ! command -v grype >/dev/null 2>&1; then
     if [ -n "$failon" ]; then die "no vulnerability scanner found but --fail-on was given - install grype to gate on CVEs (https://github.com/anchore/grype)"; fi
     echo "[sluice] ${E_YEL}note${E_RST}: no scanner found - install grype to enable 'lock --scan' (https://github.com/anchore/grype)" >&2
     return 0
@@ -812,35 +798,17 @@ cmd_scan() {
   if [ -z "$failon" ] && [ "$json" = 0 ]; then
     echo "[sluice] ${E_DIM}report-only scan (exit 0 regardless) - add --fail-on <negligible|low|medium|high|critical> to gate the build.${E_RST}" >&2
   fi
-  if [ "$scanner" = grype ]; then
-    local ga=(sbom:"$tmp")
-    if [ "$json" = 1 ]; then ga+=(-o json); else ga+=(-o table); fi
-    if [ -n "$failon" ]; then ga+=(--fail-on "$failon"); fi
-    grype "${ga[@]}" && rc=0 || rc=$?
-  else
-    local sev=""
-    case "$failon" in
-      critical)   sev=CRITICAL ;;
-      high)       sev=HIGH,CRITICAL ;;
-      medium)     sev=MEDIUM,HIGH,CRITICAL ;;
-      low)        sev=LOW,MEDIUM,HIGH,CRITICAL ;;
-      negligible) sev=UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL ;;
-    esac
-    local ta=(sbom)
-    if [ "$json" = 1 ]; then ta+=(--format json); else ta+=(--format table); fi
-    # --exit-code 3 (not 1) so trivy's gate-trip is distinguishable from its generic error exit (1).
-    if [ -n "$failon" ]; then ta+=(--severity "$sev" --exit-code 3); fi
-    trivy "${ta[@]}" "$tmp" && rc=0 || rc=$?
-  fi
+  local ga=(sbom:"$tmp")
+  if [ "$json" = 1 ]; then ga+=(-o json); else ga+=(-o table); fi
+  if [ -n "$failon" ]; then ga+=(--fail-on "$failon"); fi
+  grype "${ga[@]}" && rc=0 || rc=$?
   rm -f "$tmp"
-  # Normalize the raw scanner rc to the sluice contract: 0 clean, 3 gate tripped, 4 scanner failed.
-  # grype: 2 = fail-on matched. trivy: 3 = our --exit-code on a finding. Any OTHER non-zero = the
-  # scanner broke (DB/catalog/parse), which must read differently from "a CVE gate tripped".
-  case "$scanner/$rc" in
-    */0)     rc=0 ;;
-    grype/2) rc=3 ;;
-    trivy/3) rc=3 ;;
-    *)       rc=4 ;;
+  # Normalize to the sluice contract: 0 clean, 3 gate tripped (grype's 2), 4 anything else (the scanner
+  # broke: DB/catalog/parse), which must read differently from "a CVE gate tripped".
+  case "$rc" in
+    0) ;;
+    2) rc=3 ;;
+    *) rc=4 ;;
   esac
   return "$rc"
 }

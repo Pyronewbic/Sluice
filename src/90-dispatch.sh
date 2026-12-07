@@ -69,7 +69,7 @@ case "${1:-run-default}" in
       --scan)    shift; cmd_scan "$@"; exit $? ;;
       --pin)     shift; [ "$#" -eq 0 ] || die "usage: sluice lock --pin"; write_pin; exit 0 ;;
       "")        write_lock; exit 0 ;;
-      *)         die "usage: sluice lock [--check [--json] | --diff [--json] | --enforce [--json] | --sbom [--format cyclonedx|spdx] | --scan [--json] [--fail-on <sev>] | --pin]" ;;
+      *)         die "usage: sluice lock [--check [--json] | --diff [--json] | --enforce [--json] | --sbom | --scan [--json] [--fail-on <sev>] | --pin]" ;;
     esac
     ;;
   update)
