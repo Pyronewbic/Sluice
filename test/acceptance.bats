@@ -3,6 +3,7 @@
 # Engine-agnostic (SLUICE_ENGINE). setup_file builds the box once; each @test names one guarantee, so
 # a failure points at the exact broken invariant (not a counter). Bump lives in acceptance-bump.bats.
 load test_helper/common
+bats_require_minimum_version 1.5.0   # run --separate-stderr
 
 setup_file() {
   export WORK; WORK="$(mktemp -d)"
@@ -50,4 +51,14 @@ teardown_file() { drop_box sluice-empty "$WORK/empty"; }
 @test "IPv6 disabled" {
   run bash -c "cd '$WORK/empty' && '$SLUICE' run cat /proc/sys/net/ipv6/conf/all/disable_ipv6 2>/dev/null | tr -d '[:space:]'"
   assert_output "1"
+}
+
+# `sluice run <cmd>` is scriptable: on a cold start (no running box) its stdout must be the command's
+# output alone - progress lines go to stderr. A stopped box forces the start path to run here.
+@test "run: a cold-start run keeps stdout to the command's own output" {
+  ( cd "$WORK/empty" && "$SLUICE" stop ) >/dev/null 2>&1
+  run --separate-stderr bash -c "cd '$WORK/empty' && '$SLUICE' run printf 'only-this'"
+  assert_success
+  assert_output "only-this"
+  [[ "$stderr" == *"starting sluice-empty"* ]]   # proves the start path ran (not a warm box)
 }

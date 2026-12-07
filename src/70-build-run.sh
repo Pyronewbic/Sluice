@@ -445,7 +445,7 @@ EOF
   done
   set +f
 
-  echo "[sluice] starting $container ..."
+  echo "[sluice] starting $container ..." >&2   # stderr: `sluice run <cmd>` stdout is the command's alone
   runtime_run --name "$container" "${run_args[@]}" "$tag" >/dev/null
   wait_ready "$container" || die "container did not report ready - see: sluice logs"
 }
