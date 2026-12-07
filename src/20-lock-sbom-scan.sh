@@ -517,7 +517,7 @@ write_lock() {
   # command substitution, so a failed engine read can't trip set -e - it returns base-ref only. A real
   # Wolfi box always has apks, so a missing apk line means the read failed; refuse to write a hollow lock
   # (a base-only artifact reported as success, then --check flags every real package as drift).
-  printf '%s\n' "$inv" | grep -q '^apk ' || die "could not read the image inventory - refusing to write a hollow sluice.lock"
+  grep -q '^apk ' <<<"$inv" || die "could not read the image inventory - refusing to write a hollow sluice.lock"
   # Capture the supply-chain delta vs the existing lock BEFORE overwriting (reuse $inv; no re-introspect).
   [ -f "$lock" ] && { had_lock=1; deltarows="$(classify_drift "$(lock_drift "$inv")")"; }
   {
@@ -574,7 +574,7 @@ write_pin() {
   maybe_build
   local pin="$PROJECT_DIR/sluice.pin" inv base na
   inv="$(_pin_inventory)"
-  printf '%s\n' "$inv" | grep -q '^apk ' || die "could not read the image inventory - refusing to write a hollow sluice.pin"
+  grep -q '^apk ' <<<"$inv" || die "could not read the image inventory - refusing to write a hollow sluice.pin"
   base="$(printf '%s\n' "$inv" | awk '$1=="base"{print $2; exit}')"
   case "$base" in *@sha256:*) ;; *) die "could not resolve a base image digest - refusing to write a pin that cannot freeze its base (is the base image pullable?)" ;; esac
   {

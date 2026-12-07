@@ -306,7 +306,7 @@ policy_evaluate() {
       strict-unknown)      strict=1 ;;
       require-signed-base) rsbase=1 ;;
       *) # bare host = allow (v1 back-compat); it needs a dot so a typo'd directive is not read as a host
-         if [ -z "$arg" ] && printf '%s' "$verb" | grep -qE '^\.?[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)+$'; then allow="$allow $verb"
+         if [ -z "$arg" ] && grep -qE '^\.?[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)+$' <<<"$verb"; then allow="$allow $verb"
          else unknowns="$unknowns $verb"; fi ;;
     esac
   done <<EOF
@@ -908,7 +908,7 @@ _last_receipt_json() {
   [ "$nl" -le 1 ] || { printf 'null'; return 0; }           # multi-line = not our single-line receipt
   line="$(head -1 "$f" 2>/dev/null)"
   case "$line" in '{"schema":"sluice.egress/v1"'*'}') ;; *) printf 'null'; return 0 ;; esac
-  printf '%s' "$line" | LC_ALL=C grep -q '[[:cntrl:]]' && { printf 'null'; return 0; }
+  LC_ALL=C grep -q '[[:cntrl:]]' <<<"$line" && { printf 'null'; return 0; }
   printf '%s' "$line"
 }
 
@@ -950,7 +950,7 @@ cmd_ls() {
   # Gather labels + container state into parallel arrays, applying filters as we go. (Kept as a plain
   # while-loop, NOT a $(...) capture: a case pattern's ) inside command substitution mis-parses on bash 3.2.)
   local names=() stats=() projs=() stacks=() descs=() curs=() orphs=() allows=() ports_=() locks=() blocks=() ovls=() chashes=()
-  local name proj stack desc status cur orphan allowcount portslbl lock blocked ovl chash _adline _adval
+  local name proj stack desc status cur orphan allowcount portslbl lock blocked ovl chash _adline _adval _up _any
   while IFS= read -r name; do
     [ -n "$name" ] || continue
     proj="$( "$ENGINE" image inspect -f '{{ index .Config.Labels "sluice.project" }}' "$name" 2>/dev/null || true)"
@@ -983,8 +983,10 @@ cmd_ls() {
       fi
     fi
     orphan=false; [ -n "$proj" ] && [ ! -d "$proj" ] && orphan=true
-    if   "$RUNNER" ps    --filter "name=$name" --filter status=running --format '{{.Names}}' 2>/dev/null | grep -qx "$name"; then status=running
-    elif "$RUNNER" ps -a --filter "name=$name" --format '{{.Names}}' 2>/dev/null | grep -qx "$name"; then status=stopped
+    _up="$("$RUNNER" ps    --filter "name=$name" --filter status=running --format '{{.Names}}' 2>/dev/null || true)"
+    _any="$("$RUNNER" ps -a --filter "name=$name" --format '{{.Names}}' 2>/dev/null || true)"
+    if   grep -qx -- "$name" <<<"$_up"; then status=running
+    elif grep -qx -- "$name" <<<"$_any"; then status=stopped
     elif [ "$orphan" = true ]; then status=orphan
     else status=built; fi
     cur=false; [ -n "$here" ] && [ "$proj" = "$here" ] && cur=true

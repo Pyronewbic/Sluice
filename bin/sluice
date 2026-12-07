@@ -287,7 +287,9 @@ config_hash() {
 
 # ps-filter (not `inspect .State.Running`) so it works on both docker and nerdctl - nerdctl's native
 # inspect has no docker-style .State key. grep -qx pins the exact name (not the -audit sibling).
-running() { "$RUNNER" ps --filter "name=$container" --filter status=running --format '{{.Names}}' 2>/dev/null | grep -qx "$container"; }
+# Captured, not piped into grep -q: under pipefail an early grep exit can SIGPIPE ps and read a running
+# box as stopped, and a "stopped" box gets recreated.
+running() { local n; n="$("$RUNNER" ps --filter "name=$container" --filter status=running --format '{{.Names}}' 2>/dev/null)" || return 1; grep -qx -- "$container" <<<"$n"; }
 
 # True when the HOST enforces SELinux (Fedora/RHEL/CentOS default). On such a host a bind mount is
 # inaccessible to the box without a label, so sluice runs it label=disable (see the run paths).
@@ -1231,7 +1233,7 @@ write_lock() {
   # command substitution, so a failed engine read can't trip set -e - it returns base-ref only. A real
   # Wolfi box always has apks, so a missing apk line means the read failed; refuse to write a hollow lock
   # (a base-only artifact reported as success, then --check flags every real package as drift).
-  printf '%s\n' "$inv" | grep -q '^apk ' || die "could not read the image inventory - refusing to write a hollow sluice.lock"
+  grep -q '^apk ' <<<"$inv" || die "could not read the image inventory - refusing to write a hollow sluice.lock"
   # Capture the supply-chain delta vs the existing lock BEFORE overwriting (reuse $inv; no re-introspect).
   [ -f "$lock" ] && { had_lock=1; deltarows="$(classify_drift "$(lock_drift "$inv")")"; }
   {
@@ -1288,7 +1290,7 @@ write_pin() {
   maybe_build
   local pin="$PROJECT_DIR/sluice.pin" inv base na
   inv="$(_pin_inventory)"
-  printf '%s\n' "$inv" | grep -q '^apk ' || die "could not read the image inventory - refusing to write a hollow sluice.pin"
+  grep -q '^apk ' <<<"$inv" || die "could not read the image inventory - refusing to write a hollow sluice.pin"
   base="$(printf '%s\n' "$inv" | awk '$1=="base"{print $2; exit}')"
   case "$base" in *@sha256:*) ;; *) die "could not resolve a base image digest - refusing to write a pin that cannot freeze its base (is the base image pullable?)" ;; esac
   {
@@ -1842,7 +1844,7 @@ policy_evaluate() {
       strict-unknown)      strict=1 ;;
       require-signed-base) rsbase=1 ;;
       *) # bare host = allow (v1 back-compat); it needs a dot so a typo'd directive is not read as a host
-         if [ -z "$arg" ] && printf '%s' "$verb" | grep -qE '^\.?[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)+$'; then allow="$allow $verb"
+         if [ -z "$arg" ] && grep -qE '^\.?[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)+$' <<<"$verb"; then allow="$allow $verb"
          else unknowns="$unknowns $verb"; fi ;;
     esac
   done <<EOF
@@ -2444,7 +2446,7 @@ _last_receipt_json() {
   [ "$nl" -le 1 ] || { printf 'null'; return 0; }           # multi-line = not our single-line receipt
   line="$(head -1 "$f" 2>/dev/null)"
   case "$line" in '{"schema":"sluice.egress/v1"'*'}') ;; *) printf 'null'; return 0 ;; esac
-  printf '%s' "$line" | LC_ALL=C grep -q '[[:cntrl:]]' && { printf 'null'; return 0; }
+  LC_ALL=C grep -q '[[:cntrl:]]' <<<"$line" && { printf 'null'; return 0; }
   printf '%s' "$line"
 }
 
@@ -2486,7 +2488,7 @@ cmd_ls() {
   # Gather labels + container state into parallel arrays, applying filters as we go. (Kept as a plain
   # while-loop, NOT a $(...) capture: a case pattern's ) inside command substitution mis-parses on bash 3.2.)
   local names=() stats=() projs=() stacks=() descs=() curs=() orphs=() allows=() ports_=() locks=() blocks=() ovls=() chashes=()
-  local name proj stack desc status cur orphan allowcount portslbl lock blocked ovl chash _adline _adval
+  local name proj stack desc status cur orphan allowcount portslbl lock blocked ovl chash _adline _adval _up _any
   while IFS= read -r name; do
     [ -n "$name" ] || continue
     proj="$( "$ENGINE" image inspect -f '{{ index .Config.Labels "sluice.project" }}' "$name" 2>/dev/null || true)"
@@ -2519,8 +2521,10 @@ cmd_ls() {
       fi
     fi
     orphan=false; [ -n "$proj" ] && [ ! -d "$proj" ] && orphan=true
-    if   "$RUNNER" ps    --filter "name=$name" --filter status=running --format '{{.Names}}' 2>/dev/null | grep -qx "$name"; then status=running
-    elif "$RUNNER" ps -a --filter "name=$name" --format '{{.Names}}' 2>/dev/null | grep -qx "$name"; then status=stopped
+    _up="$("$RUNNER" ps    --filter "name=$name" --filter status=running --format '{{.Names}}' 2>/dev/null || true)"
+    _any="$("$RUNNER" ps -a --filter "name=$name" --format '{{.Names}}' 2>/dev/null || true)"
+    if   grep -qx -- "$name" <<<"$_up"; then status=running
+    elif grep -qx -- "$name" <<<"$_any"; then status=stopped
     elif [ "$orphan" = true ]; then status=orphan
     else status=built; fi
     cur=false; [ -n "$here" ] && [ "$proj" = "$here" ] && cur=true
