@@ -237,3 +237,15 @@ _sha256_file() {
     assert_output --partial "cancel-in-progress: \${{ github.event_name == 'pull_request' }}"
   done
 }
+
+@test "supplychain: every scheduled workflow whose jobs can fail reports a failure as an issue" {
+  local wf n=0
+  for wf in nightly agents-smoke publish-base; do
+    run grep -c 'run: bash scripts/ci-failure-issue.sh' "$ROOT/.github/workflows/$wf.yml"
+    assert_output "1"
+    run grep -c "if: failure() && github.event_name == 'schedule'" "$ROOT/.github/workflows/$wf.yml"
+    assert_output "1"
+    n=$((n+1))
+  done
+  [ "$n" -eq 3 ]
+}

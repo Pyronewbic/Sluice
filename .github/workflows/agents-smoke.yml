@@ -25,3 +25,24 @@ jobs:
       - name: Verify agent presets
         # AGENTS unset -> all presets; no key set -> live probes are no-ops (cred-free gate only).
         run: test/bats/bin/bats --print-output-on-failure test/nightly-agents.bats
+
+  # Scheduled runs nobody watches: a failure opens (or comments on) one tracking issue.
+  alert:
+    name: report a scheduled failure
+    needs: [smoke]
+    if: failure() && github.event_name == 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with: { persist-credentials: false }
+      - name: Open or update the tracking issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          WF: ${{ github.workflow }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: bash scripts/ci-failure-issue.sh
