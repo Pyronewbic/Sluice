@@ -196,7 +196,27 @@ _policy_raw() {
 
 _ip2int() {
   local a b c d; IFS=. read -r a b c d <<<"${1:-0.0.0.0}"
-  printf '%s' "$(( ((a&255)<<24)|((b&255)<<16)|((c&255)<<8)|(d&255) ))"
+  printf '%s' "$(( ((10#${a:-0}&255)<<24)|((10#${b:-0}&255)<<16)|((10#${c:-0}&255)<<8)|(10#${d:-0}&255) ))"
+}
+
+# Policy text can come from a URL, so each token is shape-checked at parse time: a raw token reaching
+# ${!k}, $(( )) or a config write would run code on the host (bash evaluates a[$(cmd)] in both).
+_ptok_host() {
+  case "$1" in ''|*[!A-Za-z0-9.*-]*) return 1 ;; esac
+}
+_ptok_var() {
+  case "$1" in SLUICE_?*) case "${1#SLUICE_}" in *[!A-Z0-9_]*) return 1 ;; esac ;; *) return 1 ;; esac
+}
+_ptok_cidr() {
+  local ip="${1%/*}" bits a b c d e o
+  case "$1" in */*) bits="${1#*/}"; case "$bits" in ''|*[!0-9]*) return 1 ;; esac
+    [ "${#bits}" -le 2 ] && [ "$((10#$bits))" -le 32 ] || return 1 ;; esac
+  case "$ip" in ''|*[!0-9.]*) return 1 ;; esac
+  IFS=. read -r a b c d e <<<"$ip"
+  [ -z "$e" ] || return 1
+  for o in "$a" "$b" "$c" "$d"; do
+    [ -n "$o" ] && [ "${#o}" -le 3 ] && [ "$((10#$o))" -le 255 ] || return 1
+  done
 }
 # 0 if IPv4 $1 is within $2 (ip or ip/bits).
 _ip_in_cidr() {
@@ -243,16 +263,23 @@ _allow_covers_denied() {
 #   _PEVAL_SRC        policy source label;  _PEVAL_SUMMARY  "N allow, N deny, N forbid"
 #   _PEVAL_UNKNOWNS   unknown directive tokens;  _PEVAL_STRICT  1 if strict-unknown
 policy_evaluate() {
-  local body allow="" deny="" denyip="" forbid="" maxips="" maxipsbytes="" maxhardcap="" launder=0 strict=0 rsbase=0 unknowns="" line verb arg
+  local body allow="" deny="" denyip="" forbid="" maxips="" maxipsbytes="" maxhardcap="" launder=0 strict=0 rsbase=0 unknowns="" malformed="" line verb arg t
   body="$(_policy_raw)"
+  set -f   # policy tokens are not globs; spans every split loop below up to the matching set +f
   while IFS= read -r line; do
     line="${line%%#*}"; line="$(printf '%s' "$line" | awk '{$1=$1};1')"; [ -n "$line" ] || continue
     verb="${line%% *}"; arg="${line#"$verb"}"; arg="$(printf '%s' "$arg" | awk '{$1=$1};1')"
     case "$verb" in
-      allow)               allow="$allow $arg" ;;
-      deny)                deny="$deny $arg" ;;
-      deny-ip)             denyip="$denyip $arg" ;;
-      forbid)              forbid="$forbid $arg" ;;
+      allow|deny|deny-ip|forbid)
+        for t in $arg; do
+          case "$verb" in
+            allow)   _ptok_host "$t" && { allow="$allow $t"; continue; } ;;
+            deny)    _ptok_host "$t" && { deny="$deny $t"; continue; } ;;
+            deny-ip) _ptok_cidr "$t" && { denyip="$denyip $t"; continue; } ;;
+            forbid)  _ptok_var  "$t" && { forbid="$forbid $t"; continue; } ;;
+          esac
+          malformed="$malformed $verb:$(printf '%s' "$t" | LC_ALL=C tr -c 'A-Za-z0-9._/:-' '?')"
+        done ;;
       forbid-laundering)   launder=1 ;;
       max-allow-ips)       maxips="$arg" ;;
       max-allow-ips-bytes) maxipsbytes="$arg" ;;
@@ -268,7 +295,11 @@ EOF
   _PEVAL_UNKNOWNS="$unknowns"; _PEVAL_STRICT="$strict"; _PEVAL_RSBASE="$rsbase"
   local refusals=""
   # Refusals are collected in the SAME order apply_policy dies on them, so dying on the first non-empty
-  # line reproduces the run-path verdict exactly. (1) unknown directive(s) under strict-unknown.
+  # line reproduces the run-path verdict exactly. (0) a malformed token: dropped above, refused here.
+  if [ -n "$malformed" ]; then
+    refusals="$refusals""policy: malformed value(s):$malformed - refusing (a host, a CIDR, or a SLUICE_* name is expected)."$'\n'
+  fi
+  # (1) unknown directive(s) under strict-unknown.
   if [ -n "$unknowns" ] && [ "$strict" = 1 ]; then
     refusals="$refusals""policy: unknown directive(s):$unknowns - refusing (strict-unknown)."$'\n'
   fi
@@ -285,7 +316,6 @@ EOF
   # COVERS a deny token would silently re-admit a denied host - a conflict refusal.
   local merged eff="" h conflict=""
   merged="$(printf '%s %s' "${SLUICE_ALLOW_DOMAINS:-}" "$allow" | tr ' ' '\n' | sed '/^$/d' | sort -u)"
-  set -f   # entries are not globs - keep a wildcard (e.g. *.s3.amazonaws.com) literal, no $PWD expansion (the case-based matchers below still glob-MATCH under set -f); spans all three split loops to the IPS loop
   for h in $merged; do
     if _policy_denied_host "$h" "$deny"; then continue
     elif _allow_covers_denied "$h" "$deny"; then conflict="$conflict $h"

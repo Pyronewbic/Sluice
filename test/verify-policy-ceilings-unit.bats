@@ -8,6 +8,7 @@ setup() {
   # Pull policy_evaluate + the pure helpers it calls out of the built launcher (don't source the CLI).
   eval "$(sed -n '
     /^_ip2int()/,/^}/p
+    /^_ptok_[a-z]*()/,/^}/p
     /^_ip_in_cidr()/,/^}/p
     /^_policy_denied_host()/,/^}/p
     /^_allow_covers_denied()/,/^}/p
@@ -101,4 +102,44 @@ _refusals() {
   assert_output --partial "overlaps deny-ip"
   SLUICE_ALLOW_IPS="10.0.1.5:5432" run _refusals "deny-ip 10.0.0.0/24"
   refute_output --partial "deny-ip"
+}
+
+# A URL-fetched policy is untrusted text. bash evaluates a[$(cmd)] both in ${!k} and in $(( )), so a
+# token that reached either would run on the host. Each test plants the payload and asserts the marker
+# file never appears AND the refusal fired (proving the parse ran rather than passing vacuously).
+@test "policy: a forbid token carrying a command substitution is refused and never runs" {
+  cd "$BATS_TEST_TMPDIR"
+  run _refusals 'forbid a[$(:>pwned-forbid)]'
+  assert_output --partial "malformed value(s): forbid:"
+  refute_output --partial '$('
+  assert_file_not_exists "$BATS_TEST_TMPDIR/pwned-forbid"
+}
+
+@test "policy: a deny-ip token carrying a command substitution is refused and never runs" {
+  cd "$BATS_TEST_TMPDIR"
+  SLUICE_ALLOW_IPS="10.0.0.1:80" run _refusals 'deny-ip x[$(:>pwned-ip)].1.1.1'
+  assert_output --partial "malformed value(s): deny-ip:"
+  assert_file_not_exists "$BATS_TEST_TMPDIR/pwned-ip"
+}
+
+@test "policy: an allow token with shell syntax never reaches the effective allowlist" {
+  _policy_raw() { printf '%s\n' 'allow ok.example.com $(:>pwned-allow)'; }
+  policy_evaluate
+  [ "$_PEVAL_EFFECTIVE" = "ok.example.com" ]
+  case "$_PEVAL_REFUSALS" in *"malformed value(s): allow:"*) ;; *) false ;; esac
+}
+
+@test "policy: well-formed forbid, deny-ip and allow tokens still work (positive control)" {
+  SLUICE_DNS_OPEN=1 run _refusals "forbid SLUICE_DNS_OPEN"
+  assert_output --partial "policy forbids SLUICE_DNS_OPEN=1"
+  SLUICE_ALLOW_IPS="10.0.0.1:80" run _refusals "deny-ip 10.0.0.0/8"
+  assert_output --partial "overlaps deny-ip"
+  refute_output --partial "malformed"
+}
+
+@test "policy: an out-of-range or misshapen CIDR is refused, not parsed" {
+  for bad in 256.0.0.1 10.0.0 10.0.0.0/33 1.2.3.4.5 08.0.0.1x; do
+    SLUICE_ALLOW_IPS="10.0.0.1:80" run _refusals "deny-ip $bad"
+    assert_output --partial "malformed value(s): deny-ip:"
+  done
 }
