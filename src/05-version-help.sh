@@ -99,7 +99,7 @@ Build & lifecycle:
   prune            remove every sluice container + image (or only orphans: --orphans); confirms
 
 Inspect:
-  doctor           health check: engine, image, allowlist, blocked egress (--json)
+  doctor           health check: engine, image, allowlist, blocked egress (--json; --strict exits 1 on issues)
   ls               list all boxes + posture (status, stack, allow/ports/lock, path); --running/--orphans/--stack <name>/--egress/--json
   egress           show what this box reached vs. was blocked (--json | --export | --verify | --head)
                    --verify/--export accept --all to span every box's audit log (fleet-wide, no engine)
@@ -142,7 +142,7 @@ help_for() {
     stop)    echo "sluice stop             - remove the project's container." ;;
     rm)      echo "sluice rm               - remove the project's container AND image." ;;
     prune)   echo "sluice prune [--orphans] - remove every sluice container + image (or only orphans); confirms." ;;
-    doctor)  echo "sluice doctor [--json]  - health check: engine, image, allowlist, blocked egress." ;;
+    doctor)  echo "sluice doctor [--json|--strict]  - health check: engine, image, allowlist, the run path's config gates, blocked egress. --strict exits 1 when anything needs attention (a CI gate)." ;;
     ls)      echo "sluice ls [--running|--orphans|--stack <name>|--egress|--json] - list boxes + posture (allow/ports/lock; --egress adds live blocked counts). Posture populates after rebuild." ;;
     egress)  echo "sluice egress [--json | --export [--all] | --verify [--all] [--json] | --head [--json] | --profile [--runs N] [--json]]  - reached vs. blocked; --export the append-only audit log (JSONL), --verify its hash chain, --head print that chain's head hash for an external pin (stdout; fails closed on a broken chain), --profile observed per-run + per-host volume across recent runs; --all spans every box (fleet-wide, no engine needed)." ;;
     logs)    echo "sluice logs             - follow firewall + readiness logs." ;;

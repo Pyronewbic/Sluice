@@ -13,7 +13,7 @@ find_config() {
 
 # `sluice doctor`: self-contained health report (resolves its own engine/config), runs anywhere.
 if [ "${1:-}" = doctor ]; then
-  case "${2:-}" in ""|--json) cmd_doctor "${2:-}"; exit 0 ;; *) die "usage: sluice doctor [--json]" ;; esac
+  case "${2:-}" in ""|--json|--strict) cmd_doctor "${2:-}"; exit $? ;; *) die "usage: sluice doctor [--json|--strict]" ;; esac
 fi
 
 # `sluice ls`: global box listing (resolves its own engine above; no project config needed).
@@ -249,7 +249,7 @@ guard_home_mount() {
   echo "         Run sluice from inside a project directory, or set SLUICE_ALLOW_HOME=1 to override." >&2
   exit 1
 }
-case "${1:-run-default}" in run-default|run|shell|build|rebuild|diff) guard_home_mount ;; esac
+case "${1:-run-default}" in run-default|run|shell|build|rebuild|diff|__gates) guard_home_mount ;; esac
 
 # Central egress policy v2 evaluation machinery (policy_configured / _policy_raw / _verify_policy_sig /
 # the IP+host matchers / policy_evaluate) is defined up in src/30-doctor-ls.sh - it must exist BEFORE
@@ -339,7 +339,7 @@ warn_laundering() {
   echo "${E_YEL}[sluice] note:${E_RST} allowlisted host(s) an attacker can also write to -${risky} - data can be laundered out (splice, not decrypt)." >&2
   echo "         keep the allowlist tight; SLUICE_LAUNDERING_OK=1 to acknowledge (silences this), SLUICE_STRICT_LAUNDERING=1 to refuse." >&2
 }
-case "${1:-run-default}" in run-default|run|shell|diff) warn_laundering ;; esac
+case "${1:-run-default}" in run-default|run|shell|diff|__gates) warn_laundering ;; esac
 
 # SLUICE_ALLOW_IPS is a direct-egress escape hatch that BYPASSES squid (init-firewall.sh ACCEPTs it
 # raw), and unlike the other path-y knobs it had no floor: a /0 opened all direct egress yet a broader-
@@ -383,7 +383,7 @@ validate_allow_ips() {
   done
   set +f
 }
-case "${1:-run-default}" in run-default|run|shell|build|rebuild|update|diff) validate_allow_ips ;; esac
+case "${1:-run-default}" in run-default|run|shell|build|rebuild|update|diff|__gates) validate_allow_ips ;; esac
 
 # SLUICE_EGRESS_HOST_BUDGETS: "host=bytes .wildcard=bytes ..." - a detective per-host tx budget (over
 # any host's cap, `sluice egress` exits non-zero). Validate strictly and fail CLOSED: a malformed token
@@ -404,7 +404,7 @@ validate_host_budgets() {
   done
   set +f
 }
-case "${1:-run-default}" in run-default|run|shell|build|rebuild|update|diff) validate_host_budgets ;; esac
+case "${1:-run-default}" in run-default|run|shell|build|rebuild|update|diff|__gates) validate_host_budgets ;; esac
 
 # SLUICE_EGRESS_HARD_CAP_BYTES: a PREVENTIVE in-box byte ceiling (xt_quota). Numeric and >= 1 MiB - boot
 # deny/allow probes + TLS handshakes consume the quota, so a sub-1MiB cap would brick the box at boot.
@@ -420,7 +420,7 @@ validate_egress_hard_caps() {
     *[!0-9]*) die "SLUICE_ALLOW_IPS_MAX_BYTES must be a byte count (got '${SLUICE_ALLOW_IPS_MAX_BYTES}')" ;;
   esac
 }
-case "${1:-run-default}" in run-default|run|shell|build|rebuild|update|diff) validate_egress_hard_caps ;; esac
+case "${1:-run-default}" in run-default|run|shell|build|rebuild|update|diff|__gates) validate_egress_hard_caps ;; esac
 
 # SLUICE_BUMP_METHODS / SLUICE_BUMP_MAX_BODY are sed'd into squid.conf in-box (H5), so their charset is
 # security-critical (injection). Validate host-side; the entrypoint re-validates (defense in depth).
@@ -436,7 +436,7 @@ validate_bump_controls() {
     *[!0-9]*) die "SLUICE_BUMP_MAX_BODY must be a byte count (got '${SLUICE_BUMP_MAX_BODY}')" ;;
   esac
 }
-case "${1:-run-default}" in run-default|run|shell|build|rebuild|update|diff) validate_bump_controls ;; esac
+case "${1:-run-default}" in run-default|run|shell|build|rebuild|update|diff|__gates) validate_bump_controls ;; esac
 
 # build: assemble a temp context (core + this project's config) and build
 # Verify a published base image's cosign signature (keyless/OIDC). A FAILED verification is fatal by

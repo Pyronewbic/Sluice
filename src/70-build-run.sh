@@ -249,6 +249,12 @@ image_stale() {
 # ones), then build the mount flags that shadow each CURRENT match - an empty read-only bind for a
 # file, a tmpfs for a dir. The box still sees the path exists; it cannot read the contents. The
 # empty source file lives in the sluice state root (stable across reboots, unlike a mktemp).
+validate_seccomp() {
+  case "${SLUICE_SECCOMP:-}" in
+    ""|default|hardened|browser|audit) ;;
+    *) die "SLUICE_SECCOMP must be hardened, browser, or audit (got '${SLUICE_SECCOMP}')" ;;
+  esac
+}
 mask_validate() {
   local pat
   set -f   # validate the PATTERNS, not whatever they happen to glob to in $PWD
@@ -354,6 +360,7 @@ start() {
   #              userns sandbox (ptrace/bpf/modules/userfaultfd/... stay blocked).
   #   audit    - hardened, log-only (SCMP_ACT_LOG): observe what WOULD be blocked, enforce nothing.
   local _sc=""
+  validate_seccomp
   case "${SLUICE_SECCOMP:-}" in
     hardened) run_args+=(--security-opt "seccomp=$CORE/seccomp.json") ;;
     browser)  run_args+=(--security-opt "seccomp=$CORE/seccomp-browser.json") ;;

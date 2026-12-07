@@ -41,7 +41,8 @@ _sluice() {
     ls)      COMPREPLY=( $(compgen -W "--running --orphans --stack --egress --json --help" -- "$cur") ) ;;
     prune)   COMPREPLY=( $(compgen -W "--orphans --help" -- "$cur") ) ;;
     egress)  COMPREPLY=( $(compgen -W "--json --export --verify --head --profile --runs --all --help" -- "$cur") ) ;;
-    doctor|version) COMPREPLY=( $(compgen -W "--json --help" -- "$cur") ) ;;
+    doctor)  COMPREPLY=( $(compgen -W "--json --strict --help" -- "$cur") ) ;;
+    version) COMPREPLY=( $(compgen -W "--json --help" -- "$cur") ) ;;
     init)    COMPREPLY=( $(compgen -W "--force --update --help" -- "$cur") ) ;;
     agent)
       # Agent names from the install's agents/ dir (resolve via the sluice on PATH).

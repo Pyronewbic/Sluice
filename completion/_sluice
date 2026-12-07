@@ -70,7 +70,8 @@ _sluice() {
     ls)      _arguments '--running[running boxes only]' '--orphans[orphan boxes only]' '--stack[filter by stack]:stack:' '--egress[live blocked-egress counts]' '--json[machine-readable]' '--help[usage]' ;;
     prune)   _arguments '--orphans[remove only orphans]' '--help[usage]' ;;
     egress)  _arguments '--json[machine-readable]' '--export[dump the append-only audit log as JSONL]' '--verify[verify the audit log hash chain]' '--head[print the audit chain head hash to pin externally]' '--profile[observed per-run + per-host volume across recent runs]' '--runs[how many recent runs --profile covers]' '--all[span every box (fleet-wide)]' '--help[usage]' ;;
-    doctor|version) _arguments '--json[machine-readable]' '--help[usage]' ;;
+    doctor)  _arguments '--json[machine-readable]' '--strict[exit non-zero if anything needs attention]' '--help[usage]' ;;
+    version) _arguments '--json[machine-readable]' '--help[usage]' ;;
     init)    _arguments '--force[overwrite]' '--update[re-detect, keep your edits]' '--help[usage]' ;;
     agent)
       local d names
