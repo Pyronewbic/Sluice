@@ -132,7 +132,8 @@ Common:
   (no command)     build (if needed) + run SLUICE_RUN_CMD; scaffold a config if there's none
   agent [name] [args]  run a coding agent; trailing args run it one-shot; no name lists them
   init [--force|--update]  scaffold a sluice.config.sh by detecting the project's stack
-                   (--update re-detects but keeps your allowlist/env/hardening; confirms)
+                   (--update re-detects but keeps your allowlist/env/hardening; confirms;
+                   refuses a config with functions or multi-line values it would drop)
   learn            review the hosts the proxy blocked and allowlist the ones you pick, live
                    (per-host, last run by default; offers .domain wildcards; no rebuild)
                    --all everything since boot; --print emits the list; --apply allows all;

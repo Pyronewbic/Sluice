@@ -97,5 +97,6 @@ doesn't trip the firewall. An existing config is never edited.
 
 The post-run egress receipt lists every blocked host. Run `sluice learn` to review them
 interactively and allowlist the ones you trust (`--print` to preview, `--apply` to take all);
-it persists the choice to your config and hot-reloads the proxy, no rebuild. Telemetry hosts the
+it persists the choice to your config and hot-reloads the proxy, no rebuild. Blocked names come from
+the box, so `learn` never proposes a wildcard over a public suffix (`.com`, `.github.io`). Telemetry hosts the
 presets deliberately leave blocked will show up here - leaving them blocked is fine.

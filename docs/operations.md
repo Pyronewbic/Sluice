@@ -147,13 +147,18 @@ sluice egress                                           # CI step: non-zero if t
                                                         # if the in-box audit could not be read (fails closed)
 ```
 
+Exit `2` means the totals are **unknown**, never zero: the in-box log could not be read, or it outgrew
+the 16 MiB read cap (request spam could otherwise push a large upload out of the window). `sluice
+rebuild` resets the log.
+
 ## Health: `sluice doctor`
 
 `sluice doctor` is the one-screen posture check for a single box - engine, the mounted project dir,
 image/lock freshness, the allowlist, and the **in-box hazard warnings** (a secret-looking file the box
 can still read, a symlink that resolves outside the mount), ending with the last run's blocked egress and
-a `sluice learn` hint. The annotated panel is in the [README](../README.md#what-it-looks-like); `--json`
-emits it for monitoring.
+a `sluice learn` hint. It also runs the run path's own config checks, so a config `sluice` would refuse
+never reads "ok". The annotated panel is in the [README](../README.md#what-it-looks-like); `--json`
+emits it for monitoring, and `--strict` exits non-zero when anything needs attention (a CI gate).
 
 ## Lifecycle
 

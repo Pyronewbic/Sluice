@@ -13,7 +13,8 @@ takes effect.
 (`core/entrypoint.sh` and `core/init-firewall.sh`, bash, from the copy baked at
 `/usr/local/share/sluice.config.sh`), and `bin/sluice` on the host (bash). Keep it
 sh-safe: space- or newline-separated strings, no bash arrays. Every knob is optional - a
-minimal config is just a `SLUICE_RUN_CMD`.
+minimal config is just a `SLUICE_RUN_CMD`. Because the host sources it, the box sees every
+`sluice.config.sh` (and `sluice.lock` / `sluice.pin`) in the project **read-only**.
 
 ## When an edit applies
 
@@ -29,7 +30,8 @@ minimal config is just a `SLUICE_RUN_CMD`.
 ## Identity
 
 - `SLUICE_NAME` - image/container name (`sluice-<name>`, lowercased). Default: the project
-  directory's basename. Set it when two checkouts share a basename.
+  directory's basename. Set it when two checkouts share a basename: sluice refuses to use or
+  remove a box whose name another project that still exists owns.
 - `SLUICE_DESC` - one-line description shown in `sluice ls` and `sluice doctor`.
 
 ## Build-time (baked into the image)
@@ -168,7 +170,9 @@ How-to and trade-offs: [hardening](hardening.md).
 - `SLUICE_WORKSPACE` - `overlay` mounts the host repo read-only and gives the box a
   throwaway copy; review with `sluice diff`, write back with `sluice apply`. `apply` refuses
   non-interactively unless `SLUICE_YES=1`; `SLUICE_APPLY_NO_DELETE=1` (env) writes adds and
-  modifications but never deletes a host file.
+  modifications but never deletes a host file, and it never writes back `sluice.config.sh`,
+  `sluice.lock` or `sluice.pin`. While the copy has unapplied changes, `stop`, `rm` and a rebuild
+  refuse to remove the box; `SLUICE_YES=1` discards them.
 - `SLUICE_MASK` - in-repo secret masking: space-separated project-relative globs shadowed at
   launch (empty read-only bind over a file, empty tmpfs over a dir). Patterns expand when
   the container starts - a file created later is not masked. `sluice init` (and so a bare

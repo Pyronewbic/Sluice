@@ -33,6 +33,7 @@ make test-nightly    # heavy suites: lock, learn, runtimes, nix, agents, control
 make structure       # base-image invariants (no sudo, uid 1000, firewall packages) via container-structure-test
 make lint-ci         # advisory: actionlint over .github/workflows (mirrors the scans.yml lane)
 make test-awk        # re-run the no-Docker lane under every installed awk (see Style: awk portability)
+make test-bash32     # re-run the no-Docker lane under macOS /bin/bash 3.2 (the launcher's floor)
 ```
 
 Each suite is `test/<name>.bats` (gate) or `test/nightly-<name>.bats` (heavy); shared helpers live in
@@ -47,8 +48,8 @@ The launcher (`src/*.sh`, assembled into `bin/sluice`) is the code to be careful
 macOS, so avoid bashisms newer than 3.2 (no associative arrays, no `${var^^}`), and never put a
 `case` inside a `$(...)` command substitution - bash 3.2 mis-parses it at runtime and `bash -n`
 won't catch it, so run the real command, not just the syntax check. `sluice.config.sh` is sourced as
-POSIX `sh` (space/newline strings, no bash arrays). `make lint` runs **shellcheck** (the gate;
-`brew install shellcheck`); run it on what you touch, and keep comments terse.
+POSIX `sh` (space/newline strings, no bash arrays). `make lint` runs **shellcheck** over the launcher
+and every shipped script (the gate; `brew install shellcheck`), and keep comments terse.
 
 **awk** is the other portability trap: macOS ships one-true-awk, Debian and CI ship mawk, and gawk is
 common - they are not interchangeable. Three rules, each of which has already cost a bug:
@@ -80,3 +81,9 @@ have installed (`brew install mawk gawk`) - run it when you touch awk.
 - Tests green (above); note the OS + engine you tested on (maintainers cover the Linux/Podman legs in CI).
 
 By contributing you agree your work is licensed under the repo's [Apache-2.0](LICENSE) license.
+
+## Releases (maintainer)
+
+Bump `SLUICE_VERSION` in `src/00-prelude.sh` (and `make build`) on `main`, then push a `vX.Y.Z` tag.
+Both release workflows run `scripts/release-gate.sh` first and refuse a tag that is off `main`, whose
+version does not match, or whose `bin/sluice` is out of sync.
