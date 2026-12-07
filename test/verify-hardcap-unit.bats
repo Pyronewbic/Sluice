@@ -36,6 +36,30 @@ _run_validate_caps() {  # $1 = SLUICE_EGRESS_HARD_CAP_BYTES, $2 = SLUICE_ALLOW_I
   _run_validate_caps "" "lots"; assert_failure; assert_output --partial "SLUICE_ALLOW_IPS_MAX_BYTES"
 }
 @test "allow-ips budget validate: a numeric budget passes" { _run_validate_caps "" "1000000"; assert_success; }
+# The in-box firewall refuses these (a leading 0 may parse as octal; 2^63 overflows), so the launcher
+# must refuse them up front with a message, not start a box that never reports ready.
+@test "hardcap validate: a leading-zero or over-long cap dies on both knobs" {
+  _run_validate_caps "0100000000"; assert_failure; assert_output --partial "without leading zeros"
+  _run_validate_caps "" "010";     assert_failure; assert_output --partial "SLUICE_ALLOW_IPS_MAX_BYTES"
+  _run_validate_caps "99999999999999999999"; assert_failure; assert_output --partial "too large"
+}
+
+# The firewall's own check (core/init-firewall.sh) is independent of the launcher: a malformed cap that
+# reaches the box must stop the boot, never silently become "no cap". The guard is lifted from the
+# real script and run with each shape.
+_fw_cap() {
+  local t="$BATS_TEST_TMPDIR/fwcap.sh"
+  { echo 'set -euo pipefail'; sed -n '/^_cap_or_die() {/,/^}/p' "${SLUICE_BIN%/bin/sluice}/core/init-firewall.sh"
+    echo '_cap_or_die SLUICE_EGRESS_HARD_CAP_BYTES "$1"; echo BOOTS'; } > "$t"
+  run bash "$t" "$1"
+}
+@test "firewall cap guard: malformed caps stop the boot; a valid or unset cap boots" {
+  _fw_cap "lots";       assert_failure; refute_output --partial BOOTS
+  _fw_cap "0100";       assert_failure; refute_output --partial BOOTS
+  _fw_cap "99999999999999999999"; assert_failure
+  _fw_cap "1048576";    assert_success; assert_output --partial BOOTS
+  _fw_cap "";           assert_success; assert_output --partial BOOTS
+}
 
 # --- policy: max-hard-cap-bytes N (source policy_evaluate; stub _policy_raw) -----------------------
 @test "policy max-hard-cap-bytes: refuses a box that sets no hard cap" {
