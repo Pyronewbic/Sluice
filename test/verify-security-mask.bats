@@ -20,7 +20,7 @@ CFG
 }
 
 teardown_file() {
-  destroy_box mask mask
+  destroy_box mask mask; destroy_box mask-bad mask-bad
   local extra
   for extra in sluice-sectest-mask-off sluice-sectest-mask-audit sluice-sectest-mask-audit-audit; do
     "$ENG" rm -f -v "$extra" >/dev/null 2>&1 || true   # 2nd boxes some @tests create
@@ -80,7 +80,7 @@ teardown_file() {
 
 @test "mask: an absolute pattern is rejected (die)" {
   mkdir -p "$WORK/mask-bad"
-  printf 'SLUICE_NAME="sectest-mask"\nSLUICE_MASK="/etc"\nSLUICE_RUN_CMD="bash"\n' > "$WORK/mask-bad/sluice.config.sh"
+  printf 'SLUICE_NAME="sectest-mask-bad"\nSLUICE_MASK="/etc"\nSLUICE_RUN_CMD="bash"\n' > "$WORK/mask-bad/sluice.config.sh"
   ( cd "$WORK/mask-bad" && "$SLUICE" stop ) >/dev/null 2>&1 || true
   run bash -c "cd '$WORK/mask-bad' && '$SLUICE' run true"
   assert_failure

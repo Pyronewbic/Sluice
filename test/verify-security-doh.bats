@@ -5,7 +5,7 @@
 load test_helper/common
 
 setup_file()    { make_box doh doh 'SLUICE_ALLOW_DOMAINS="cloudflare-dns.com"' 'SLUICE_RUN_CMD="bash"'; }
-teardown_file() { destroy_box doh doh; }
+teardown_file() { destroy_box doh doh; destroy_box doh-optin doh-optin; }
 
 @test "doh: denylist baked in the box" {
   run "$ENG" exec sluice-sectest-doh sh -c 'test -s /etc/squid/doh-endpoints.txt'
@@ -25,8 +25,8 @@ teardown_file() { destroy_box doh doh; }
 @test "doh: SLUICE_ALLOW_DOH=1 keeps the DoH host on the allowlist (opt-in)" {
   # FRESH dir - the box chowns the project to uid 1000 on Linux, so rewriting in place would EACCES.
   mkdir -p "$WORK/doh-optin"
-  printf 'SLUICE_NAME="sectest-doh"\nSLUICE_ALLOW_DOMAINS="cloudflare-dns.com"\nSLUICE_ALLOW_DOH=1\nSLUICE_RUN_CMD="bash"\n' > "$WORK/doh-optin/sluice.config.sh"
+  printf 'SLUICE_NAME="sectest-doh-optin"\nSLUICE_ALLOW_DOMAINS="cloudflare-dns.com"\nSLUICE_ALLOW_DOH=1\nSLUICE_RUN_CMD="bash"\n' > "$WORK/doh-optin/sluice.config.sh"
   ( cd "$WORK/doh-optin" && "$SLUICE" run true ) >/dev/null 2>&1   # rebuild (config changed) + up
-  run "$ENG" exec sluice-sectest-doh sh -c 'grep -qx cloudflare-dns.com /etc/squid/allowlist.txt'
+  run "$ENG" exec sluice-sectest-doh-optin sh -c 'grep -qx cloudflare-dns.com /etc/squid/allowlist.txt'
   assert_success
 }

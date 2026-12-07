@@ -42,7 +42,7 @@ teardown_file() { destroy_box pre pre; }
   # FRESH dir - after the run above the entrypoint chowned $WORK/pre to uid 1000 on Linux, so a
   # rewrite there would EACCES; the rejection is host-side so the dir's image is moot.
   mkdir -p "$WORK/pre-bad"
-  printf 'SLUICE_NAME="sectest-pre"\nSLUICE_RUN_CMD="bash"\nSLUICE_PRELAUNCH="definitely_not_a_function_xyz"\n' > "$WORK/pre-bad/sluice.config.sh"
+  printf 'SLUICE_NAME="sectest-pre-bad"\nSLUICE_RUN_CMD="bash"\nSLUICE_PRELAUNCH="definitely_not_a_function_xyz"\n' > "$WORK/pre-bad/sluice.config.sh"
   run bash -c "cd '$WORK/pre-bad' && '$SLUICE' run true"
   assert_failure
 }
