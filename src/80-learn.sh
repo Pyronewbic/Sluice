@@ -201,7 +201,7 @@ reload_allowlist() {
 # running box would silently diverge from its own config. Laundering hosts are allowed (boot allows
 # them too) but warned, matching the session-start gate.
 learn_apply() {   # $1 = newline-separated entries (hosts and/or .domains)
-  local entries="$1" keep="" doh="" launder="" launder_dropped="" pden="" pdeny="" pforbidlaunder="" ptxt="" e h
+  local entries="$1" keep="" doh="" launder="" launder_dropped="" pden="" pdeny="" pforbidlaunder="" ptxt="" broad="" e h
   # A central policy can DENY a host; the live reload appends straight to the running box's allowlist,
   # so learn enforces the deny here too. Fetch the policy the same way apply_policy does (fail CLOSED):
   # if SLUICE_POLICY_URL is unreachable, _policy_raw dies and this aborts before we add/write/reload,
@@ -210,6 +210,8 @@ learn_apply() {   # $1 = newline-separated entries (hosts and/or .domains)
   while IFS= read -r e; do
     [ -n "$e" ] || continue
     h="${e#.}"   # a .domain wildcard matches by its bare host
+    # A wildcard over a single label or a public suffix (.com, .github.io) would admit a whole TLD.
+    case "$e" in .*) _collapsible "$h" || { broad="$broad $e"; continue; } ;; esac
     if [ "${SLUICE_ALLOW_DOH:-}" != 1 ] && doh_listed "$e"; then doh="$doh $e"; continue; fi   # $e keeps the leading dot so a wildcard covering a DoH host is caught
     if [ -n "$pdeny" ] && { _policy_denied_host "$h" "$pdeny" || _allow_covers_denied "$e" "$pdeny"; }; then pden="$pden $e"; continue; fi
     if laundering_host "$e"; then   # $e keeps the leading dot so a wildcard COVERING a launderer is caught (mirrors the DoH check above)
@@ -224,6 +226,9 @@ $entries
 EOF
   keep="${keep# }"
 
+  if [ -n "$broad" ]; then
+    echo "[sluice] ${E_YEL}not allowing (wildcard over a public suffix or a single label):${E_RST}$broad" >&2
+  fi
   if [ -n "$pden" ]; then
     echo "[sluice] ${E_YEL}not allowing (denied by central policy):${E_RST}$pden" >&2
   fi
