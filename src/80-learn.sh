@@ -405,12 +405,7 @@ EOF
   echo "[sluice] starting ephemeral audit container $audit_container ..."
   runtime_sync_image
   runtime_run --name "$audit_container" "${run_args[@]}" "$tag" >/dev/null
-  local up="" tries=60; [ "$RUNNER" != "$ENGINE" ] && tries=120
-  for _ in $(seq 1 "$tries"); do
-    "$RUNNER" logs "$audit_container" 2>&1 | grep -q "\[sluice\] ready" && { up=1; break; }
-    sleep 0.5
-  done
-  [ -n "$up" ] || die "audit container failed to come up - see: $RUNNER logs $audit_container"
+  wait_ready "$audit_container" || die "audit container failed to come up - see: $RUNNER logs $audit_container"
 
   # Run the command with NO credential forwarding (no -e for SLUICE_ENV vars).
   local exec_args=(-i --user sluice -w "$PROJECT_DIR")
