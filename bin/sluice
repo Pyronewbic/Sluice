@@ -153,7 +153,7 @@ Build & lifecycle:
   prune            remove every sluice container + image (or only orphans: --orphans); confirms
 
 Inspect:
-  doctor           health check: engine, image, allowlist, blocked egress (--json)
+  doctor           health check: engine, image, allowlist, blocked egress (--json; --strict exits 1 on issues)
   ls               list all boxes + posture (status, stack, allow/ports/lock, path); --running/--orphans/--stack <name>/--egress/--json
   egress           show what this box reached vs. was blocked (--json | --export | --verify | --head)
                    --verify/--export accept --all to span every box's audit log (fleet-wide, no engine)
@@ -196,7 +196,7 @@ help_for() {
     stop)    echo "sluice stop             - remove the project's container." ;;
     rm)      echo "sluice rm               - remove the project's container AND image." ;;
     prune)   echo "sluice prune [--orphans] - remove every sluice container + image (or only orphans); confirms." ;;
-    doctor)  echo "sluice doctor [--json]  - health check: engine, image, allowlist, blocked egress." ;;
+    doctor)  echo "sluice doctor [--json|--strict]  - health check: engine, image, allowlist, the run path's config gates, blocked egress. --strict exits 1 when anything needs attention (a CI gate)." ;;
     ls)      echo "sluice ls [--running|--orphans|--stack <name>|--egress|--json] - list boxes + posture (allow/ports/lock; --egress adds live blocked counts). Posture populates after rebuild." ;;
     egress)  echo "sluice egress [--json | --export [--all] | --verify [--all] [--json] | --head [--json] | --profile [--runs N] [--json]]  - reached vs. blocked; --export the append-only audit log (JSONL), --verify its hash chain, --head print that chain's head hash for an external pin (stdout; fails closed on a broken chain), --profile observed per-run + per-host volume across recent runs; --all spans every box (fleet-wide, no engine needed)." ;;
     logs)    echo "sluice logs             - follow firewall + readiness logs." ;;
@@ -2002,7 +2002,8 @@ _with_timeout() {
 
 cmd_doctor() {
   [ "${1:-}" = --json ] && { cmd_doctor_json; return $?; }
-  local eng="" v blocked _attn=0   # _attn: count of attention/warning sites, for the trailing verdict
+  local eng="" v blocked _attn=0 strict=0   # _attn: count of attention/warning sites, for the trailing verdict
+  [ "${1:-}" = --strict ] && strict=1
   printf '%ssluice doctor%s\n' "$C_BLD" "$C_RST"
   if   [ -n "${SLUICE_ENGINE:-}" ]; then eng="$SLUICE_ENGINE"
   elif command -v docker >/dev/null 2>&1; then eng=docker
@@ -2024,7 +2025,7 @@ cmd_doctor() {
 
   if ! PROJECT_CONFIG="$(find_config)"; then
     _attn=$((_attn+1)); _doc config "${C_RED}none${C_RST} - run 'sluice init' to scaffold one"
-    _doctor_verdict "$_attn"; return 0
+    _doctor_verdict "$_attn"; [ "$strict" = 0 ] || return 1; return 0
   fi
   PROJECT_DIR="$(cd "$(dirname "$PROJECT_CONFIG")" && pwd)"
   # Doctor is the command you run BECAUSE the config is broken, so a broken config must not abort it.
@@ -2040,6 +2041,17 @@ cmd_doctor() {
   # shellcheck disable=SC1090
   set +e; . "$PROJECT_CONFIG" 2>/dev/null; set -e
   derive_names
+  # The run path's own config gates (home mount, ALLOW_IPS, budgets, caps, bump, laundering, mask,
+  # seccomp), run by the launcher itself so doctor cannot drift from what `sluice` would refuse.
+  local _gself _gout
+  _gself="$(cd "$(dirname "$SELF")" && pwd)/$(basename "$SELF")"
+  if _gout="$(cd "$PWD" && SLUICE_NO_UPDATE_CHECK=1 SLUICE_NO_BANNER=1 NO_COLOR=1 bash "$_gself" __gates 2>&1 >/dev/null)"; then
+    _doc gates "${C_GRN}ok${C_RST} - the run path's config checks pass"
+  else
+    _attn=$((_attn+1))
+    _gout="$(_term_esc "$_gout")"
+    _doc gates "${C_RED}a run would refuse${C_RST}: ${_gout:0:400}"
+  fi
   [ -n "${SLUICE_DESC:-}" ] && _doc desc "$SLUICE_DESC"
   if [ -n "${SLUICE_MOUNTS:-}" ]; then
     _doc mount "$(_tilde "$PROJECT_DIR") ${C_DIM}(+ extra mounts)${C_RST}"
@@ -2269,6 +2281,8 @@ EOF
   fi
 
   _doctor_verdict "$_attn"
+  [ "$strict" = 0 ] || [ "$_attn" -eq 0 ] || return 1
+  return 0
 }
 
 # Trailing one-line verdict for the human readout: $1 = the attention/warning count accumulated by
@@ -2828,7 +2842,7 @@ esac
 # any-position match would skip resolve_engine and then hit cmd_egress with RUNNER unset. `--all` stays
 # position-independent (it is dispatched early in src/60, before this).
 case "${1:-}" in
-  init|help|-h|--help|version|-v|--version|doctor) ;;
+  init|help|-h|--help|version|-v|--version|doctor|__gates) ;;
   egress) case " $* " in
             *" --all "*) ;;
             *) case "${2:-}" in --head|--profile) ;; *) resolve_engine ;; esac ;;
@@ -3269,7 +3283,7 @@ find_config() {
 
 # `sluice doctor`: self-contained health report (resolves its own engine/config), runs anywhere.
 if [ "${1:-}" = doctor ]; then
-  case "${2:-}" in ""|--json) cmd_doctor "${2:-}"; exit 0 ;; *) die "usage: sluice doctor [--json]" ;; esac
+  case "${2:-}" in ""|--json|--strict) cmd_doctor "${2:-}"; exit $? ;; *) die "usage: sluice doctor [--json|--strict]" ;; esac
 fi
 
 # `sluice ls`: global box listing (resolves its own engine above; no project config needed).
@@ -3505,7 +3519,7 @@ guard_home_mount() {
   echo "         Run sluice from inside a project directory, or set SLUICE_ALLOW_HOME=1 to override." >&2
   exit 1
 }
-case "${1:-run-default}" in run-default|run|shell|build|rebuild|diff) guard_home_mount ;; esac
+case "${1:-run-default}" in run-default|run|shell|build|rebuild|diff|__gates) guard_home_mount ;; esac
 
 # Central egress policy v2 evaluation machinery (policy_configured / _policy_raw / _verify_policy_sig /
 # the IP+host matchers / policy_evaluate) is defined up in src/30-doctor-ls.sh - it must exist BEFORE
@@ -3595,7 +3609,7 @@ warn_laundering() {
   echo "${E_YEL}[sluice] note:${E_RST} allowlisted host(s) an attacker can also write to -${risky} - data can be laundered out (splice, not decrypt)." >&2
   echo "         keep the allowlist tight; SLUICE_LAUNDERING_OK=1 to acknowledge (silences this), SLUICE_STRICT_LAUNDERING=1 to refuse." >&2
 }
-case "${1:-run-default}" in run-default|run|shell|diff) warn_laundering ;; esac
+case "${1:-run-default}" in run-default|run|shell|diff|__gates) warn_laundering ;; esac
 
 # SLUICE_ALLOW_IPS is a direct-egress escape hatch that BYPASSES squid (init-firewall.sh ACCEPTs it
 # raw), and unlike the other path-y knobs it had no floor: a /0 opened all direct egress yet a broader-
@@ -3639,7 +3653,7 @@ validate_allow_ips() {
   done
   set +f
 }
-case "${1:-run-default}" in run-default|run|shell|build|rebuild|update|diff) validate_allow_ips ;; esac
+case "${1:-run-default}" in run-default|run|shell|build|rebuild|update|diff|__gates) validate_allow_ips ;; esac
 
 # SLUICE_EGRESS_HOST_BUDGETS: "host=bytes .wildcard=bytes ..." - a detective per-host tx budget (over
 # any host's cap, `sluice egress` exits non-zero). Validate strictly and fail CLOSED: a malformed token
@@ -3660,7 +3674,7 @@ validate_host_budgets() {
   done
   set +f
 }
-case "${1:-run-default}" in run-default|run|shell|build|rebuild|update|diff) validate_host_budgets ;; esac
+case "${1:-run-default}" in run-default|run|shell|build|rebuild|update|diff|__gates) validate_host_budgets ;; esac
 
 # SLUICE_EGRESS_HARD_CAP_BYTES: a PREVENTIVE in-box byte ceiling (xt_quota). Numeric and >= 1 MiB - boot
 # deny/allow probes + TLS handshakes consume the quota, so a sub-1MiB cap would brick the box at boot.
@@ -3676,7 +3690,7 @@ validate_egress_hard_caps() {
     *[!0-9]*) die "SLUICE_ALLOW_IPS_MAX_BYTES must be a byte count (got '${SLUICE_ALLOW_IPS_MAX_BYTES}')" ;;
   esac
 }
-case "${1:-run-default}" in run-default|run|shell|build|rebuild|update|diff) validate_egress_hard_caps ;; esac
+case "${1:-run-default}" in run-default|run|shell|build|rebuild|update|diff|__gates) validate_egress_hard_caps ;; esac
 
 # SLUICE_BUMP_METHODS / SLUICE_BUMP_MAX_BODY are sed'd into squid.conf in-box (H5), so their charset is
 # security-critical (injection). Validate host-side; the entrypoint re-validates (defense in depth).
@@ -3692,7 +3706,7 @@ validate_bump_controls() {
     *[!0-9]*) die "SLUICE_BUMP_MAX_BODY must be a byte count (got '${SLUICE_BUMP_MAX_BODY}')" ;;
   esac
 }
-case "${1:-run-default}" in run-default|run|shell|build|rebuild|update|diff) validate_bump_controls ;; esac
+case "${1:-run-default}" in run-default|run|shell|build|rebuild|update|diff|__gates) validate_bump_controls ;; esac
 
 # build: assemble a temp context (core + this project's config) and build
 # Verify a published base image's cosign signature (keyless/OIDC). A FAILED verification is fatal by
@@ -3949,6 +3963,12 @@ image_stale() {
 # ones), then build the mount flags that shadow each CURRENT match - an empty read-only bind for a
 # file, a tmpfs for a dir. The box still sees the path exists; it cannot read the contents. The
 # empty source file lives in the sluice state root (stable across reboots, unlike a mktemp).
+validate_seccomp() {
+  case "${SLUICE_SECCOMP:-}" in
+    ""|default|hardened|browser|audit) ;;
+    *) die "SLUICE_SECCOMP must be hardened, browser, or audit (got '${SLUICE_SECCOMP}')" ;;
+  esac
+}
 mask_validate() {
   local pat
   set -f   # validate the PATTERNS, not whatever they happen to glob to in $PWD
@@ -4054,6 +4074,7 @@ start() {
   #              userns sandbox (ptrace/bpf/modules/userfaultfd/... stay blocked).
   #   audit    - hardened, log-only (SCMP_ACT_LOG): observe what WOULD be blocked, enforce nothing.
   local _sc=""
+  validate_seccomp
   case "${SLUICE_SECCOMP:-}" in
     hardened) run_args+=(--security-opt "seccomp=$CORE/seccomp.json") ;;
     browser)  run_args+=(--security-opt "seccomp=$CORE/seccomp-browser.json") ;;
@@ -4763,6 +4784,7 @@ EOF
 }
 
 case "${1:-run-default}" in
+  __gates) mask_validate; validate_seccomp; exit 0 ;;   # doctor's probe: the run-path config gates above, nothing built
   build)   build; exit 0 ;;
   diff)    cmd_workspace_diff; exit $? ;;
   apply)   cmd_workspace_apply; exit $? ;;

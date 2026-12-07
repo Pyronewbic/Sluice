@@ -72,8 +72,8 @@ _refusals() {
 
 # M1: `sluice diff` brings a box up (ensure_up), so it must be gated by apply_policy + the validators.
 @test "gate: 'diff' is in the apply_policy + validator gate cases (brings a box up)" {
-  [ "$(grep -c 'run-default|run|shell|build|rebuild|update|diff)' "$ROOT/bin/sluice")" -ge 5 ]
-  run grep -F 'run-default|run|shell|diff) warn_laundering' "$ROOT/bin/sluice"
+  [ "$(grep -cE 'run-default\|run\|shell\|build\|rebuild\|update\|diff(\|__gates)?\)' "$ROOT/bin/sluice")" -ge 5 ]
+  run grep -E 'run-default\|run\|shell\|diff(\|__gates)?\) warn_laundering' "$ROOT/bin/sluice"
   assert_success
 }
 

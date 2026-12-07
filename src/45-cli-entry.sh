@@ -25,7 +25,7 @@ esac
 # any-position match would skip resolve_engine and then hit cmd_egress with RUNNER unset. `--all` stays
 # position-independent (it is dispatched early in src/60, before this).
 case "${1:-}" in
-  init|help|-h|--help|version|-v|--version|doctor) ;;
+  init|help|-h|--help|version|-v|--version|doctor|__gates) ;;
   egress) case " $* " in
             *" --all "*) ;;
             *) case "${2:-}" in --head|--profile) ;; *) resolve_engine ;; esac ;;

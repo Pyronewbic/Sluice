@@ -670,3 +670,32 @@ P
   assert_output --partial "git-tracked"
   assert_output --partial "secrets"
 }
+
+# doctor runs the launcher's own run-path config gates (`sluice __gates`), so a config `sluice` would
+# refuse is never reported "ok". Each bad value is one the old doctor passed silently.
+@test "doctor: reports a config the run path would refuse (seccomp, ALLOW_IPS floor, mask, strict laundering)" {
+  local body
+  for body in 'SLUICE_SECCOMP=bogus' 'SLUICE_ALLOW_IPS="10.0.0.0/4"' 'SLUICE_MASK="/etc/*"' \
+              $'SLUICE_ALLOW_DOMAINS="api.openai.com"\nSLUICE_STRICT_LAUNDERING=1'; do
+    printf 'SLUICE_RUN_CMD="bash"\n%s\n' "$body" > "$WORK/sluice.config.sh"
+    run bash -c "cd '$WORK' && '$SLUICE' doctor"
+    assert_success
+    assert_output --partial "a run would refuse"
+  done
+}
+
+@test "doctor: a clean config passes the gates line (positive control for the probe)" {
+  printf 'SLUICE_RUN_CMD="bash"\n' > "$WORK/sluice.config.sh"
+  run bash -c "cd '$WORK' && '$SLUICE' doctor"
+  assert_output --partial "the run path's config checks pass"
+  refute_output --partial "a run would refuse"
+}
+
+@test "doctor --strict: exits non-zero when anything needs attention, so CI can gate on it" {
+  printf 'SLUICE_RUN_CMD="bash"\nSLUICE_SECCOMP=bogus\n' > "$WORK/sluice.config.sh"
+  run bash -c "cd '$WORK' && '$SLUICE' doctor --strict"
+  assert_failure
+  assert_output --partial "needs attention"
+  run bash -c "cd '$WORK' && '$SLUICE' doctor"
+  assert_success                                  # plain doctor stays report-only
+}

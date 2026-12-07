@@ -442,7 +442,8 @@ _with_timeout() {
 
 cmd_doctor() {
   [ "${1:-}" = --json ] && { cmd_doctor_json; return $?; }
-  local eng="" v blocked _attn=0   # _attn: count of attention/warning sites, for the trailing verdict
+  local eng="" v blocked _attn=0 strict=0   # _attn: count of attention/warning sites, for the trailing verdict
+  [ "${1:-}" = --strict ] && strict=1
   printf '%ssluice doctor%s\n' "$C_BLD" "$C_RST"
   if   [ -n "${SLUICE_ENGINE:-}" ]; then eng="$SLUICE_ENGINE"
   elif command -v docker >/dev/null 2>&1; then eng=docker
@@ -464,7 +465,7 @@ cmd_doctor() {
 
   if ! PROJECT_CONFIG="$(find_config)"; then
     _attn=$((_attn+1)); _doc config "${C_RED}none${C_RST} - run 'sluice init' to scaffold one"
-    _doctor_verdict "$_attn"; return 0
+    _doctor_verdict "$_attn"; [ "$strict" = 0 ] || return 1; return 0
   fi
   PROJECT_DIR="$(cd "$(dirname "$PROJECT_CONFIG")" && pwd)"
   # Doctor is the command you run BECAUSE the config is broken, so a broken config must not abort it.
@@ -480,6 +481,17 @@ cmd_doctor() {
   # shellcheck disable=SC1090
   set +e; . "$PROJECT_CONFIG" 2>/dev/null; set -e
   derive_names
+  # The run path's own config gates (home mount, ALLOW_IPS, budgets, caps, bump, laundering, mask,
+  # seccomp), run by the launcher itself so doctor cannot drift from what `sluice` would refuse.
+  local _gself _gout
+  _gself="$(cd "$(dirname "$SELF")" && pwd)/$(basename "$SELF")"
+  if _gout="$(cd "$PWD" && SLUICE_NO_UPDATE_CHECK=1 SLUICE_NO_BANNER=1 NO_COLOR=1 bash "$_gself" __gates 2>&1 >/dev/null)"; then
+    _doc gates "${C_GRN}ok${C_RST} - the run path's config checks pass"
+  else
+    _attn=$((_attn+1))
+    _gout="$(_term_esc "$_gout")"
+    _doc gates "${C_RED}a run would refuse${C_RST}: ${_gout:0:400}"
+  fi
   [ -n "${SLUICE_DESC:-}" ] && _doc desc "$SLUICE_DESC"
   if [ -n "${SLUICE_MOUNTS:-}" ]; then
     _doc mount "$(_tilde "$PROJECT_DIR") ${C_DIM}(+ extra mounts)${C_RST}"
@@ -709,6 +721,8 @@ EOF
   fi
 
   _doctor_verdict "$_attn"
+  [ "$strict" = 0 ] || [ "$_attn" -eq 0 ] || return 1
+  return 0
 }
 
 # Trailing one-line verdict for the human readout: $1 = the attention/warning count accumulated by

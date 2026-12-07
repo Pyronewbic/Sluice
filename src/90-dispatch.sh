@@ -1,4 +1,5 @@
 case "${1:-run-default}" in
+  __gates) mask_validate; validate_seccomp; exit 0 ;;   # doctor's probe: the run-path config gates above, nothing built
   build)   build; exit 0 ;;
   diff)    cmd_workspace_diff; exit $? ;;
   apply)   cmd_workspace_apply; exit $? ;;
