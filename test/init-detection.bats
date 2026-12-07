@@ -285,3 +285,25 @@ hasnt() { ! grep -qF -- "$2" "$WORK/$1/sluice.config.sh"; }
   done
   rm -rf "$d"
 }
+
+# The scaffold masks in-repo secrets by default (the README's "can't read your secrets" must hold for a
+# bare `sluice init`), and --update never adds a second mask line or overrides one the user set.
+@test "init: a fresh scaffold masks .env* by default" {
+  local d; d="$(mktemp -d)"
+  ( cd "$d" && "$SLUICE" init ) >/dev/null 2>&1
+  run grep -E '^SLUICE_MASK=' "$d/sluice.config.sh"
+  assert_output --partial "SLUICE_MASK='.env*'"
+  rm -rf "$d"
+}
+
+@test "init --update: keeps a user's own SLUICE_MASK (even empty) and adds no second one" {
+  local d; d="$(mktemp -d)"
+  printf 'SLUICE_RUN_CMD="echo stale"\nSLUICE_MASK=""\n' > "$d/sluice.config.sh"
+  run bash -c "cd '$d' && SLUICE_YES=1 '$SLUICE' init --update"
+  assert_success
+  run grep -c '^SLUICE_MASK=' "$d/sluice.config.sh"
+  assert_output "1"
+  run grep '^SLUICE_MASK=' "$d/sluice.config.sh"
+  assert_output 'SLUICE_MASK=""'
+  rm -rf "$d"
+}

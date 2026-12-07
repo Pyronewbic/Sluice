@@ -168,8 +168,9 @@ How-to and trade-offs: [hardening](hardening.md).
   modifications but never deletes a host file.
 - `SLUICE_MASK` - in-repo secret masking: space-separated project-relative globs shadowed at
   launch (empty read-only bind over a file, empty tmpfs over a dir). Patterns expand when
-  the container starts - a file created later is not masked. The agent presets default to
-  `.env*`; `sluice doctor` warns on secret-looking files left unmasked.
+  the container starts - a file created later is not masked. `sluice init` (and so a bare
+  `sluice`) and the agent presets write `.env*`; `sluice doctor` warns on secret-looking files
+  left unmasked.
 - `SLUICE_PIDS_LIMIT` - process cap (fork-bomb guard). Default 4096.
 - `SLUICE_MEMORY` - RAM cap, e.g. `4g`. Unset = no cap.
   Both caps also work as plain environment variables (read by the launcher at start).
