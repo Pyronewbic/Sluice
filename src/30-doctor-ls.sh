@@ -230,9 +230,13 @@ _ip_in_cidr() {
   [ "$(( a & mask ))" -eq "$(( b & mask ))" ]
 }
 # 0 if host $1 is denied by the space-list $2 (exact, or a leading-dot wildcard matching subdomains).
+_lc() {
+  printf '%s' "$1" | tr '[:upper:]' '[:lower:]'
+}
 _policy_denied_host() {
-  local h="$1" d
-  for d in $2; do
+  local h d l
+  h="$(_lc "$1")"; l="$(_lc "$2")"   # squid matches hosts case-insensitively, so the deny must too
+  for d in $l; do
     [ "$h" = "$d" ] && return 0
     case "$d" in .*) case ".$h" in *"$d") return 0 ;; esac ;; esac
   done
@@ -243,9 +247,10 @@ _policy_denied_host() {
 # would silently re-admit a host the policy denies (deny is host-granular; a .parent allow swallows it).
 # Only meaningful for a leading-dot wildcard; an exact allow host is handled by _policy_denied_host.
 _allow_covers_denied() {
-  local w="$1" d db
+  local w d db l
+  w="$(_lc "$1")"; l="$(_lc "$2")"
   case "$w" in .*) ;; *) return 1 ;; esac
-  for d in $2; do
+  for d in $l; do
     db="${d#.}"                          # a deny wildcard .x denies x + subs; covering x suffices
     case ".$db" in *"$w") return 0 ;; esac
   done

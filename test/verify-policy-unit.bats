@@ -6,7 +6,7 @@ load test_helper/common
 
 setup() {
   # Pull just the pure function defs out of bin/sluice (don't source it - that runs the whole CLI).
-  eval "$(sed -n '/^_ip2int()/,/^}/p; /^_ip_in_cidr()/,/^}/p; /^_policy_denied_host()/,/^}/p; /^_allow_covers_denied()/,/^}/p' "$ROOT/bin/sluice")"
+  eval "$(sed -n '/^_ip2int()/,/^}/p; /^_ip_in_cidr()/,/^}/p; /^_lc()/,/^}/p; /^_policy_denied_host()/,/^}/p; /^_allow_covers_denied()/,/^}/p' "$ROOT/bin/sluice")"
 }
 
 @test "cidr: an IP inside a /8 matches" { run _ip_in_cidr 10.0.0.5 10.0.0.0/8; assert_success; }
@@ -23,6 +23,13 @@ setup() {
 @test "deny-host: an exact host is denied" { run _policy_denied_host pastebin.com "pastebin.com gist.github.com"; assert_success; }
 @test "deny-host: a leading-dot wildcard denies subdomains" { run _policy_denied_host x.pastebin.com ".pastebin.com"; assert_success; }
 @test "deny-host: an unrelated host is not denied" { run _policy_denied_host safe.example.com "pastebin.com"; assert_failure; }
+# squid matches dstdomain/SNI case-insensitively, so a mixed-case allow must not slip past a deny.
+@test "deny-host: a mixed-case host is still denied (exact and wildcard)" {
+  run _policy_denied_host Gist.GitHub.com "gist.github.com"; assert_success
+  run _policy_denied_host X.PASTEBIN.com ".pastebin.com"; assert_success
+  run _policy_denied_host gist.github.com "GIST.github.COM"; assert_success
+}
+@test "allow-covers-deny: a mixed-case wildcard covering a deny is flagged" { run _allow_covers_denied .GitHubUserContent.com "gist.githubusercontent.com"; assert_success; }
 
 # An allow .parent wildcard that covers a denied host must be caught (else local config defeats the deny).
 @test "allow-covers-deny: a .parent allow wildcard covering a denied host is flagged" { run _allow_covers_denied .githubusercontent.com "gist.githubusercontent.com"; assert_success; }
@@ -146,7 +153,7 @@ _tilde() { printf '%s' "$1"; }
 die() { printf 'DIE:%s\n' "$*" >&2; exit 7; }      # record + exit, like the real die
 E_RED=''; E_YEL=''; E_DIM=''; E_RST=''
 STUBS
-  sed -n '/^_ip2int()/,/^}/p; /^_ptok_[a-z]*()/,/^}/p; /^_ip_in_cidr()/,/^}/p; /^_policy_denied_host()/,/^}/p; /^_allow_covers_denied()/,/^}/p; /^laundering_host()/,/^}/p; /^policy_evaluate()/,/^}/p; /^apply_policy()/,/^}/p' "$ROOT/bin/sluice" >> "$t"
+  sed -n '/^_ip2int()/,/^}/p; /^_ptok_[a-z]*()/,/^}/p; /^_ip_in_cidr()/,/^}/p; /^_lc()/,/^}/p; /^_policy_denied_host()/,/^}/p; /^_allow_covers_denied()/,/^}/p; /^laundering_host()/,/^}/p; /^policy_evaluate()/,/^}/p; /^apply_policy()/,/^}/p' "$ROOT/bin/sluice" >> "$t"
   printf '%s\n' "$call" >> "$t"
 }
 
