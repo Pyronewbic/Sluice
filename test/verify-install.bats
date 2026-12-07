@@ -77,3 +77,29 @@ _mk_repo() {  # _mk_repo <work> <name>  -> creates <work>/<name>.git whose bin/s
   assert_output --partial "fpath=(\"$home/.local/share/zsh/site-functions\" \$fpath)"
   rm -rf "$w"
 }
+
+# A clone install with no SLUICE_REF must pin the newest vX.Y.Z release tag, not main's tip: main can
+# carry unreleased, unsigned work. SLUICE_REF=main still opts into it explicitly.
+@test "install.sh defaults to the newest release tag, and SLUICE_REF=main still installs main" {
+  command -v git >/dev/null 2>&1 || skip "git not present"
+  local w s; w="$(mktemp -d)"; s="$w/src"
+  mkdir -p "$s/bin"
+  ( cd "$s" && git init -q -b main && git config user.email t@t && git config user.name t && git config commit.gpgsign false && git config tag.gpgsign false
+    for v in 0.9.0 0.10.0; do printf '#!/bin/sh\necho "MARKER-%s"\n' "$v" > bin/sluice; chmod +x bin/sluice; git add -A; git commit -qm "$v"; git tag "v$v"; done
+    printf '#!/bin/sh\necho "MARKER-main"\n' > bin/sluice; git commit -qam unreleased )
+  git clone -q --bare "$s" "$w/r.git"
+  ( cd "$w" && HOME="$w/h1" SLUICE_REPO="$w/r.git" SLUICE_HOME="$w/h1/sl" sh < "$ROOT/install.sh" ) >/dev/null 2>&1
+  run "$w/h1/sl/bin/sluice"; assert_output "MARKER-0.10.0"     # 0.10.0 > 0.9.0 numerically, and not main
+  ( cd "$w" && HOME="$w/h2" SLUICE_REPO="$w/r.git" SLUICE_HOME="$w/h2/sl" SLUICE_REF=main sh < "$ROOT/install.sh" ) >/dev/null 2>&1
+  run "$w/h2/sl/bin/sluice"; assert_output "MARKER-main"
+  rm -rf "$w"
+}
+
+@test "install.sh refuses to replace a non-symlink ~/.local/bin/sluice" {
+  local h; h="$(mktemp -d)"; mkdir -p "$h/.local/bin"; echo precious > "$h/.local/bin/sluice"
+  run env HOME="$h" SLUICE_HOME="$h/share/sluice" sh "$ROOT/install.sh"
+  assert_failure
+  assert_output --partial "not a symlink"
+  [ "$(cat "$h/.local/bin/sluice")" = precious ]
+  rm -rf "$h"
+}
