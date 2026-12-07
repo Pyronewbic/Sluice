@@ -146,7 +146,7 @@ SLUICE_WORKSPACE=""
 
 # In-repo secret masking: space-separated project-root-relative globs, shadowed from the box
 # at launch (the path exists; the contents are unreadable). Expanded when the container
-# starts - a file created later is NOT masked. The agents/ presets default to ".env*".
+# starts - a file created later is NOT masked. `sluice init` and the agents/ presets write ".env*".
 # e.g. ".env* *.pem service-account*.json"
 SLUICE_MASK=""
 

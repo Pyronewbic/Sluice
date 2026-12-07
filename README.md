@@ -174,7 +174,7 @@ for most:
 | `SLUICE_ALLOW_IPS` | runtime egress IPs/CIDRs for non-HTTP services |
 | `SLUICE_PORTS` | TCP ports to publish, bound to host loopback only |
 | `SLUICE_ENV` | host env var names to forward into the session |
-| `SLUICE_MASK` | in-repo secret globs shadowed from the box (agent presets default `.env*`) |
+| `SLUICE_MASK` | in-repo secret globs shadowed from the box (`sluice init` and the agent presets write `.env*`) |
 | `SLUICE_OVERLAY_DIRS` | project dirs given a box-local volume (e.g. `node_modules`) - host contents untouched |
 
 The config contract is POSIX `sh`: space/newline-separated strings, no bash arrays.

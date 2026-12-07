@@ -3234,6 +3234,10 @@ cmd_init() {
     echo "SLUICE_PORTS=$(_init_q "$ports")            # ports to publish (the app MUST bind 0.0.0.0)"
     echo "SLUICE_RUN_CMD=$(_init_q "$run_cmd")"
     echo "SLUICE_ALLOW_DOMAINS=$(_init_q "$allow")    # runtime egress hosts (or run 'sluice learn')"
+    # Shadow in-repo secrets by default; an existing SLUICE_MASK (even empty) is carried over instead.
+    if [ "$update" -eq 0 ] || ! grep -qE '^SLUICE_MASK=' "$cfg" 2>/dev/null; then
+      echo "SLUICE_MASK='.env*'           # in-repo secrets are unreadable in the box; SLUICE_MASK='' to disable"
+    fi
     echo ""
     echo "# Hardening (opt-in - uncomment to enable; see THREAT_MODEL.md):"
     echo "# SLUICE_SECCOMP=hardened       # tighter syscall filter (>= engine default); 'browser' for Chromium/Playwright"
