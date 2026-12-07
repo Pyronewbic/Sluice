@@ -11,7 +11,7 @@ BIN="$HOME/.local/bin"
 
 # Use the checkout we're run from if it has bin/sluice; piped via curl|sh, clone instead.
 self_dir=""
-case "${0:-}" in */*) self_dir="$(CDPATH= cd -- "$(dirname -- "$0")" 2>/dev/null && pwd)" || self_dir="" ;; esac
+case "${0:-}" in */*) self_dir="$(CDPATH='' cd -- "$(dirname -- "$0")" 2>/dev/null && pwd)" || self_dir="" ;; esac
 if [ -n "$self_dir" ] && [ -f "$self_dir/bin/sluice" ]; then
   src="$self_dir"
 elif [ -f "./bin/sluice" ] && [ -f "./install.sh" ]; then

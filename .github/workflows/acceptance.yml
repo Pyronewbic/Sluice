@@ -32,7 +32,7 @@ jobs:
       - name: bin/sluice is in sync with src/ (assembled launcher)
         run: make build-check
       - name: shellcheck (gate)
-        run: shellcheck -S warning bin/sluice   # shellcheck is preinstalled on ubuntu runners
+        run: make lint   # the launcher + core/, scripts/, install.sh; shellcheck is preinstalled
 
   structure:
     name: base image invariants (container-structure-test)
