@@ -52,6 +52,21 @@ _refuse_scaffold_here() {
   [ -z "$why" ] || die "refusing to write sluice.config.sh in $(_tilde "$PWD") ($why): every project below would pick it up. cd into a project directory first."
 }
 
+# First line of $1 that init --update cannot carry over: anything but a comment, a blank, or a one-line
+# SLUICE_X= assignment (a function, an export, a hook body, or a value whose quotes span lines).
+_init_update_drops() {
+  local line v q
+  while IFS= read -r line || [ -n "$line" ]; do
+    case "$line" in *[![:space:]]*) ;; *) continue ;; esac
+    case "$line" in '#'*|[[:space:]]*'#'*) case "${line%%#*}" in *[![:space:]]*) ;; *) continue ;; esac ;; esac
+    case "$line" in SLUICE_[A-Z_]*=*) ;; *) printf '%s' "$line" | LC_ALL=C tr -c '[:print:]' '?'; return 0 ;; esac
+    v="${line%%[[:space:]]#*}"
+    q="${v//[!\"]/}"; [ $(( ${#q} % 2 )) -eq 0 ] || { printf '%s' "$line" | LC_ALL=C tr -c '[:print:]' '?'; return 0; }
+    q="${v//[!\']/}"; [ $(( ${#q} % 2 )) -eq 0 ] || { printf '%s' "$line" | LC_ALL=C tr -c '[:print:]' '?'; return 0; }
+  done < "$1"
+  return 0
+}
+
 # `sluice init`: scaffold a config from $PWD's manifests (allowlist left to `learn`)
 cmd_init() {
   _refuse_scaffold_here
@@ -313,8 +328,12 @@ cmd_init() {
   # (SLUICE_ENV, hardening knobs, SLUICE_NAME, ...). Write to a temp, show a diff, confirm, then swap.
   local preserved_extra="" out="$cfg" _ea="" _a=""
   if [ "$update" -eq 1 ]; then
-    _ea="$(grep -E '^SLUICE_ALLOW_DOMAINS=' "$cfg" 2>/dev/null | head -1 | sed -E 's/^SLUICE_ALLOW_DOMAINS=//; s/[[:space:]]+#.*$//; s/^"//; s/"$//')"
-    [ -n "$_ea" ] && allow="$_ea"                          # keep the user's allowlist, not the detected base
+    local _bad; _bad="$(_init_update_drops "$cfg")"
+    [ -z "$_bad" ] || die "--update rewrites the config from scratch and would drop or mangle this line: $_bad - edit $(_tilde "$cfg") by hand instead."
+    # Never change the allowlist: an emptied one stays empty (adding hosts is 'sluice learn'). Read by
+    # sourcing in a subshell, so any quoting style round-trips; the launcher sources this file anyway.
+    _ea="$( set +eu; . "$cfg" >/dev/null 2>&1; printf '%s' "${SLUICE_ALLOW_DOMAINS:-}" )"
+    allow="$_ea"
     preserved_extra="$(grep -E '^SLUICE_[A-Z_]+=' "$cfg" 2>/dev/null | grep -vE '^SLUICE_(EXTRA_PKGS|EXTRA_NPM|SETUP_CMDS|PREFETCH_FILES|PREFETCH_CMD|PORTS|RUN_CMD|ALLOW_DOMAINS)=' || true)"
     out="$(mktemp)"
   fi

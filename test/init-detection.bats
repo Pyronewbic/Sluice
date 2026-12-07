@@ -255,3 +255,33 @@ hasnt() { ! grep -qF -- "$2" "$WORK/$1/sluice.config.sh"; }
   refute_output --partial "building sluice-"
   rm -rf "$d"
 }
+
+# --update must never widen egress: an allowlist the user emptied on purpose stays empty, even though
+# the detected stack would suggest registry hosts. (Adding hosts is `sluice learn`.)
+@test "update: an emptied allowlist stays empty (no detected hosts re-added)" {
+  local d; d="$(mktemp -d)"
+  printf '<project/>\n' > "$d/pom.xml"
+  ( cd "$d" && "$SLUICE" init ) >/dev/null 2>&1
+  grep -q "repo.maven.apache.org" "$d/sluice.config.sh"   # precondition: detection proposes registry hosts
+  sed -i.bak "s/^SLUICE_ALLOW_DOMAINS=.*/SLUICE_ALLOW_DOMAINS=''/" "$d/sluice.config.sh"
+  printf 'SLUICE_PORTS="1234"\n' >> "$d/sluice.config.sh"   # a change, so --update has something to do
+  run bash -c "cd '$d' && SLUICE_YES=1 '$SLUICE' init --update"
+  assert_success
+  run grep -E '^SLUICE_ALLOW_DOMAINS=' "$d/sluice.config.sh"
+  assert_output "SLUICE_ALLOW_DOMAINS=''    # runtime egress hosts (or run 'sluice learn')"
+  rm -rf "$d"
+}
+
+# --update regenerates the file, keeping only one-line SLUICE_X= assignments. A hook function or a
+# multi-line value would be silently dropped or truncated, so it must refuse and leave the file alone.
+@test "update: refuses a config with lines it would drop (function, multi-line value) and changes nothing" {
+  local d body; d="$(mktemp -d)"
+  for body in $'SLUICE_RUN_CMD="bash"\nmy_hook() { echo hi; }' $'SLUICE_RUN_CMD="bash"\nSLUICE_MOUNTS="/a:/a:ro\n/b:/b:ro"'; do
+    printf '%s\n' "$body" > "$d/sluice.config.sh"; cp "$d/sluice.config.sh" "$d/orig"
+    run bash -c "cd '$d' && SLUICE_YES=1 '$SLUICE' init --update"
+    assert_failure
+    assert_output --partial "would drop or mangle"
+    cmp -s "$d/orig" "$d/sluice.config.sh"
+  done
+  rm -rf "$d"
+}
