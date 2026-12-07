@@ -222,3 +222,21 @@ _scan_with_grype() {
   assert_success
   assert_output --partial "SBOM"
 }
+
+@test "lock --scan: an SBOM with no components exits 4 (unknown), never a clean 0" {
+  local t="$BATS_TEST_TMPDIR/scan-hollow.sh" bin="$BATS_TEST_TMPDIR/hbin"
+  mkdir -p "$bin"; printf '#!/bin/sh\necho GRYPE-RAN\nexit 0\n' > "$bin/grype"; chmod +x "$bin/grype"
+  {
+    echo 'set -euo pipefail'
+    echo 'E_YEL=""; E_RST=""; E_DIM=""'
+    echo 'die() { echo "[sluice] $*" >&2; exit 1; }'
+    echo 'maybe_build() { :; }'
+    echo 'cmd_sbom() { echo "{\"bomFormat\":\"CycloneDX\",\"components\":[]}"; }'
+    sed -n '/^cmd_scan()/,/^}/p' "$ROOT/bin/sluice"
+    echo 'cmd_scan --fail-on high'
+  } > "$t"
+  PATH="$bin:/usr/bin:/bin" run bash "$t"
+  [ "$status" -eq 4 ]
+  assert_output --partial "scan did not run"
+  refute_output --partial "GRYPE-RAN"
+}
