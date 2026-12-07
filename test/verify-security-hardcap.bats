@@ -36,7 +36,8 @@ _skip_if_no_xtquota() {
   run "$ENG" exec --user root sluice-sectest-hardcap iptables -S OUTPUT
   assert_success
   assert_output --partial "-m quota"
-  echo "$output" | grep -qE -- '--uid-owner [0-9]+ -j DROP'
+  # Exact line: the squid uid's range DROPs (-d 169.254.0.0/16 ...) must not stand in for the cap DROP.
+  echo "$output" | grep -qxE -- '-A OUTPUT -m owner --uid-owner [0-9]+ -j DROP'
 }
 
 @test "hardcap: the quota rule precedes the ESTABLISHED accept (established flows hard-stop)" {
@@ -87,7 +88,7 @@ _uid999_rule() {
     | grep -E "owner UID match 999" | grep -vE "dpt:3128")"
   case "$want" in
     accept) printf '%s\n' "$line" | grep    -F "quota:" | awk '{print $1, $2}' ;;
-    drop)   printf '%s\n' "$line" | grep -v -F "quota:" | awk '{print $1, $2}' ;;
+    drop)   printf '%s\n' "$line" | grep -v -F "quota:" | awk '$9=="0.0.0.0/0"{print $1, $2}' ;;   # not the -d range DROPs
   esac
 }
 

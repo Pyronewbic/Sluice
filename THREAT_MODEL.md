@@ -89,7 +89,10 @@ The guarantees below hold only while these do:
   DNS labels to an off-allowlist authoritative nameserver (`dig secret.attacker.com`): a non-allowlisted
   name is answered locally with a dead sink (`192.0.2.1`, never forwarded), so the query never reaches
   that nameserver - while the sink connection still hits squid (so the block is logged for `learn`).
-  Rebinding answers into RFC1918 are dropped. Known **DoH/DoT resolver
+  Rebinding answers into RFC1918 are dropped, and iptables denies squid's own uid (the only one with
+  direct egress) link-local, so cloud metadata at 169.254.169.254 is unreachable, plus the private and
+  CGNAT ranges unless `SLUICE_DNS_OPEN` admits private answers. That holds even if DNS filtering is
+  bypassed. Known **DoH/DoT resolver
   endpoints** (`core/doh-endpoints.txt`) are denied *even if allowlisted* - otherwise an agent could
   tunnel exfil as DNS-over-HTTPS to an allowed resolver and bypass the SNI filter. `SLUICE_ALLOW_DOH=1`
   re-allows a DoH resolver; `SLUICE_DNS_OPEN=1` restores forward-all resolution (both weaken this).
