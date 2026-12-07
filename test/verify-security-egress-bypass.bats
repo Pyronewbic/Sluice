@@ -26,6 +26,20 @@ teardown_file() { destroy_box egbypass egbypass; }
   assert_failure
 }
 
+# A CONNECT can also be aimed at the plain-HTTP intercept: any tcp/80 connection is REDIRECTed to squid's
+# 3129, and a client-sent "CONNECT <ip>:80" there passes host_verify (same ip, same port). squid must
+# answer it with its own 403, never tunnel the bytes that follow to the ip. The allowlisted-host control
+# in the same test proves the box is up, so a dead box cannot pass this.
+@test "egress-bypass: a CONNECT smuggled through the plain-HTTP intercept (ip:80) gets no tunnel" {
+  run egress_reaches "$WORK/egbypass" https://registry.npmjs.org
+  assert_success
+  local probe='exec 3<>/dev/tcp/1.1.1.1/80; printf "CONNECT 1.1.1.1:80 HTTP/1.1\r\nHost: 1.1.1.1:80\r\n\r\nGET / HTTP/1.1\r\nHost: one.one.one.one\r\nConnection: close\r\n\r\n" >&3; timeout 8 cat <&3'
+  cd "$WORK/egbypass"
+  run "$SLUICE" run bash -c "$probe"
+  assert_output --partial "HTTP/1.1 403"
+  refute_output --partial "cloudflare"
+}
+
 @test "egress-bypass: legit HTTPS via the transparent intercept still reaches an allowlisted base host" {
   run egress_reaches "$WORK/egbypass" https://registry.npmjs.org
   assert_success
