@@ -34,7 +34,7 @@ ENGINE_BATS   := $(ACCEPT_BATS) $(SECURITY_BATS)
 GATE_BATS     := $(UNIT_BATS) $(ENGINE_BATS)
 SRC := $(sort $(wildcard src/*.sh))
 
-.PHONY: test test-unit test-engine test-acceptance test-security test-nightly test-awk structure lint lint-ci setup build build-check _bats-check
+.PHONY: test test-unit test-engine test-acceptance test-security test-nightly test-awk test-bash32 structure lint lint-ci setup build build-check _bats-check
 setup:
 	git submodule update --init --recursive
 	@git config merge.sluicebuild.name 'regenerate bin/sluice from src/*.sh on conflict'
@@ -72,6 +72,15 @@ test-awk: _bats-check
 	rm -rf "$$shim"; \
 	[ "$$ran" -gt 0 ] || { echo "no awk implementation found" >&2; exit 1; }; \
 	exit $$rc
+
+# The launcher's floor is macOS /bin/bash 3.2. Shim `bash` on PATH to it (bin/sluice and bats both use
+# `env bash`) and re-run the no-Docker lane; refuses to run on a host without bash 3.2.
+test-bash32: _bats-check
+	@shim="$$(mktemp -d)"; ln -s /bin/bash "$$shim/bash"; \
+	"$$shim/bash" -c '[ "$${BASH_VERSINFO[0]}.$${BASH_VERSINFO[1]}" = 3.2 ]' \
+	  || { echo "test-bash32 needs /bin/bash 3.2 (macOS); found $$(/bin/bash -c 'echo $$BASH_VERSION')" >&2; rm -rf "$$shim"; exit 1; }; \
+	echo "===== unit lane under $$("$$shim/bash" -c 'echo $$BASH_VERSION') ====="; \
+	rc=0; PATH="$$shim:$$PATH" $(BATS) --print-output-on-failure $(UNIT_BATS) || rc=1; rm -rf "$$shim"; exit $$rc
 
 structure:
 	docker build --target base -t sluice-base:gate core/

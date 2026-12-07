@@ -71,6 +71,19 @@ jobs:
       - name: init detection, CLI surface, doctor scans, agent scaffold, installer, laundering gate
         run: make test-unit   # the engine-free lane; membership lives in the Makefile (UNIT_BATS)
 
+  # Not a required check (best-effort): Linux CI runs bash 5 + mawk, so the bash 3.2 floor and macOS's
+  # one-true-awk were otherwise exercised by no job.
+  unit-macos:
+    name: unit suites (macOS, bash 3.2, best-effort)
+    runs-on: macos-15
+    timeout-minutes: 15
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with: { submodules: recursive, persist-credentials: false }
+      - name: unit lane under /bin/bash 3.2
+        run: make test-bash32
+
   docker:
     name: Linux, Docker
     runs-on: ubuntu-24.04
