@@ -29,7 +29,7 @@ _run_write_pin() {
     printf '%s\n' "$1"
     echo 'EOF_INV'
     echo '}'
-    sed -n '/^write_pin()/,/^}/p' "$SLUICE_BIN"
+    sed -n '/^_write_file()/,/^}/p; /^write_pin()/,/^}/p' "$SLUICE_BIN"
     echo 'write_pin'
   } > "$t"
   run bash "$t"
@@ -130,4 +130,18 @@ _config_hash() {  # runs config_hash with the given SLUICE_PIN + optional pin co
   run _pin_bad_entry "$p"
   assert_output "npm ok 1.0??0?pwn"
   [[ "$output" != *$'\033'* ]]
+}
+
+# The box can write the project dir, so it can plant sluice.pin as a symlink to a host file. The host-side
+# write must replace the link, never write through it.
+@test "pin: write_pin replaces a planted sluice.pin symlink instead of writing through it" {
+  local victim="$BATS_TEST_TMPDIR/victim.rc"
+  printf 'precious\n' > "$victim"
+  ln -s "$victim" "$BATS_TEST_TMPDIR/sluice.pin"
+  _run_write_pin "$(printf 'base  x@sha256:abc\napk  busybox  1.36.1')"
+  assert_success
+  [ "$(cat "$victim")" = "precious" ]
+  [ ! -L "$BATS_TEST_TMPDIR/sluice.pin" ]
+  grep -q '^apk  busybox  1.36.1' "$BATS_TEST_TMPDIR/sluice.pin" || grep -q '^apk busybox 1.36.1' "$BATS_TEST_TMPDIR/sluice.pin"
+  [ -z "$(find "$BATS_TEST_TMPDIR" -maxdepth 1 -name '.sluice-tmp.*')" ]   # no temp left behind
 }

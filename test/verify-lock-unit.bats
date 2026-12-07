@@ -25,7 +25,7 @@ _run_write_lock() {
     printf '%s\n' "$1"
     echo 'EOF_INV'
     echo '}'
-    sed -n '/^write_lock()/,/^}/p' "$ROOT/bin/sluice"
+    sed -n '/^_write_file()/,/^}/p; /^write_lock()/,/^}/p' "$ROOT/bin/sluice"
     echo 'write_lock'
   } > "$t"
   run bash "$t"
